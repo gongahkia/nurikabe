@@ -77,26 +77,11 @@ const Dashboard = () => {
       title="huh — your personal assistant"
       description="Your AI provider. Speech processed on this Mac. A workspace that stays yours."
     >
-      <div className="border-b pb-5 flex items-center justify-between gap-4">
-        <div>
-          <p className="font-medium">Make it yours in three steps</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Connect a model, check local speech, then open a conversation.
-          </p>
-        </div>
-        <span className="text-xs text-muted-foreground whitespace-nowrap">
-          Personal edition
-        </span>
-      </div>
       <section className="border-b py-5 space-y-4">
         <div className="flex gap-3 items-start">
           <KeyRound className="size-5 mt-0.5 text-muted-foreground" />
           <div>
             <h2 className="font-semibold">1. Connect your AI</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              API keys saved here use macOS Keychain. Requests go directly to
-              your chosen provider.
-            </p>
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -224,10 +209,6 @@ const Dashboard = () => {
           <Mic className="size-5 mt-0.5 text-muted-foreground" />
           <div>
             <h2 className="font-semibold">2. Local speech with Whisper</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Audio is transcribed locally. The transcript is sent to your AI
-              provider when you ask for a response.
-            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -302,10 +283,6 @@ const Dashboard = () => {
           <MessageSquare className="size-5 mt-0.5 text-muted-foreground" />
           <div>
             <h2 className="font-semibold">3. Choose a starting point</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Choose a general assistant or a focused coding practice prompt.
-              You can edit prompts later.
-            </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

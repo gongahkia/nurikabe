@@ -28,7 +28,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  });
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:1420/dashboard');
- await page.getByText('huh — your personal assistant',{exact:true}).waitFor();
+ await page.getByLabel('AI provider',{exact:true}).waitFor();
  await page.getByLabel('AI provider',{exact:true}).selectOption('openai');
  await page.getByLabel('Model ID',{exact:true}).fill('fixture-model');
  await page.getByLabel('API key',{exact:true}).fill('fixture-key');
