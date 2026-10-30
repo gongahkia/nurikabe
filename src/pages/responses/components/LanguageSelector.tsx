@@ -24,7 +24,7 @@ export const LanguageSelector = () => {
 
   const languageOptions = useMemo(() => {
     return LANGUAGES.map((lang) => ({
-      label: `${lang.flag} ${lang.name}`,
+      label: lang.name,
       value: lang.id,
     }));
   }, []);

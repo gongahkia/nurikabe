@@ -41,7 +41,7 @@ const Audio = () => {
 
       <div className="text-xs text-amber-600 bg-amber-500/10 p-3 rounded-none mb-4 space-y-2">
         <p>
-          <strong>⚠️ If selected devices don't work:</strong> Please verify your
+          <strong>If selected devices don't work:</strong> Please verify your
           default system audio settings. Go to{" "}
           <strong>{osInstructions.mic}</strong> for microphone and{" "}
           <strong>{osInstructions.audio}</strong> for speakers/headphones.

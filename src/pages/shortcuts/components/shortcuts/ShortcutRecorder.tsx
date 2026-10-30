@@ -188,7 +188,7 @@ export const ShortcutRecorder = ({
           <div className="px-3 py-2 bg-primary/5 border-2 border-primary/50 rounded-none font-mono text-sm text-center">
             {isRecording ? (
               <span className="text-primary font-medium animate-pulse">
-                ⌨️ {displayKey}
+                {displayKey}
               </span>
             ) : (
               <span>{displayKey}</span>
@@ -230,7 +230,7 @@ export const ShortcutRecorder = ({
 
       {recordedKeys.length >= minKeys && !error && (
         <p className="text-xs text-green-600">
-          ✓ Shortcut captured! Click "Save" to apply.
+          Shortcut captured! Click "Save" to apply.
         </p>
       )}
     </div>
