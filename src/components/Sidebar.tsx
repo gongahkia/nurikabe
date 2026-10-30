@@ -1,11 +1,9 @@
 import { cn } from "@/lib/utils";
 import { useLocation, useNavigate } from "react-router-dom";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { useMenuItems, useVersion } from "@/hooks";
+import { useMenuItems } from "@/hooks";
 
 export const Sidebar = () => {
-  const { version } = useVersion();
-  const { menu, footerLinks, footerItems } = useMenuItems();
+  const { menu, footerItems } = useMenuItems();
   const navigate = useNavigate();
   const route = useLocation().pathname;
   return (
@@ -17,9 +15,7 @@ export const Sidebar = () => {
         </button>)}
       </nav>
       <div className="space-y-1 border-t px-6 py-4 text-xs text-muted-foreground">
-        {footerLinks.map(item => <button key={item.link} className="block py-2 hover:text-foreground" onClick={() => openUrl(item.link)}>GitHub</button>)}
         {footerItems.map(item => <button key={item.label} className="block py-2 hover:text-foreground" onClick={item.action}>{item.label}</button>)}
-        <p className="pt-2 tabular-nums">{version ? `v${version}` : ""}</p>
       </div>
     </aside>
   );
