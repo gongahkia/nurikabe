@@ -1,7 +1,11 @@
-import { ChatConversation } from "@/types";
+import { AttachedFile, ChatConversation } from "@/types";
 import { Markdown, Switch, CopyButton } from "@/components";
 import { BotIcon, HeadphonesIcon, Loader2, SparklesIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  ConversationImages,
+  type ConversationImageMap,
+} from "@/components/ConversationImages";
 
 type Props = {
   lastTranscription: string;
@@ -10,6 +14,8 @@ type Props = {
   conversation: ChatConversation;
   conversationMode: boolean;
   setConversationMode: (mode: boolean) => void;
+  screenshotFiles: AttachedFile[];
+  imagesByMessage: ConversationImageMap;
 };
 
 export const ResultsSection = ({
@@ -19,7 +25,12 @@ export const ResultsSection = ({
   conversation,
   conversationMode,
   setConversationMode,
+  screenshotFiles,
+  imagesByMessage,
 }: Props) => {
+  const latestUserMessage = [...conversation.messages]
+    .reverse()
+    .find((message) => message.role === "user");
   const hasResponse = lastAIResponse || isAIProcessing;
   const hasHistory = conversation.messages.length > 2;
 
@@ -126,6 +137,13 @@ export const ResultsSection = ({
                 </span>
               </div>
               <p className="text-sm">{lastTranscription}</p>
+              <ConversationImages
+                files={isAIProcessing
+                  ? screenshotFiles
+                  : latestUserMessage && (
+                    imagesByMessage[latestUserMessage.id] ?? latestUserMessage.attachedFiles
+                  )}
+              />
             </div>
           )}
 
@@ -154,6 +172,11 @@ export const ResultsSection = ({
                       </span>
                       <div className="text-muted-foreground leading-relaxed mt-0.5">
                         <Markdown>{message.content}</Markdown>
+                        {message.role === "user" && (
+                          <ConversationImages
+                            files={imagesByMessage[message.id] ?? message.attachedFiles}
+                          />
+                        )}
                       </div>
                     </div>
                   ))}

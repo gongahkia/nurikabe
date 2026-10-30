@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import {
   Button,
   Popover,
@@ -26,6 +26,7 @@ import { Warning } from "./Warning";
 import { useSystemAudioType } from "@/hooks";
 import { useApp } from "@/contexts";
 import { cn } from "@/lib/utils";
+import { useConversationImages } from "@/components/ConversationImages";
 
 export const SystemAudio = (props: useSystemAudioType) => {
   const {
@@ -74,6 +75,25 @@ export const SystemAudio = (props: useSystemAudioType) => {
   // Screenshot state
   const { screenshotImage, setScreenshotImage } = props;
   const [isCapturingScreenshot, setIsCapturingScreenshot] = useState(false);
+  const screenshotFiles = useMemo(
+    () =>
+      screenshotImage
+        ? [{
+            id: "system-audio-screenshot",
+            name: "Screenshot",
+            type: "image/png",
+            base64: screenshotImage,
+            size: screenshotImage.length,
+          }]
+        : [],
+    [screenshotImage],
+  );
+  const imagesByMessage = useConversationImages(
+    conversation.id,
+    conversation.messages,
+    screenshotFiles,
+    isAIProcessing,
+  );
 
   const isVadMode = vadConfig.enabled;
   const hasResponse = lastAIResponse || isAIProcessing;
@@ -352,6 +372,8 @@ export const SystemAudio = (props: useSystemAudioType) => {
                       conversation={conversation}
                       conversationMode={conversationMode}
                       setConversationMode={setConversationMode}
+                      screenshotFiles={screenshotFiles}
+                      imagesByMessage={imagesByMessage}
                     />
 
                     {/* Settings Panel */}

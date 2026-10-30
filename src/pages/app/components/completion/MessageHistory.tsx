@@ -8,6 +8,10 @@ import {
   Markdown,
 } from "@/components";
 import { ChatMessage } from "@/types/completion";
+import {
+  ConversationImages,
+  type ConversationImageMap,
+} from "@/components/ConversationImages";
 
 interface MessageHistoryProps {
   conversationHistory: ChatMessage[];
@@ -15,6 +19,7 @@ interface MessageHistoryProps {
   onStartNewConversation: () => void;
   messageHistoryOpen: boolean;
   setMessageHistoryOpen: (open: boolean) => void;
+  imagesByMessage?: ConversationImageMap;
 }
 
 export const MessageHistory = ({
@@ -22,6 +27,7 @@ export const MessageHistory = ({
   onStartNewConversation,
   messageHistoryOpen,
   setMessageHistoryOpen,
+  imagesByMessage = {},
 }: MessageHistoryProps) => {
   return (
     <Popover open={messageHistoryOpen} onOpenChange={setMessageHistoryOpen}>
@@ -106,6 +112,11 @@ export const MessageHistory = ({
                     </span>
                   </div>
                   <Markdown>{message.content}</Markdown>
+                  {message.role === "user" && (
+                    <ConversationImages
+                      files={imagesByMessage[message.id] ?? message.attachedFiles}
+                    />
+                  )}
                 </div>
               ))}
           </div>

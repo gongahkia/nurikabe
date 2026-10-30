@@ -12,6 +12,10 @@ import {
 } from "@/components";
 import { UseCompletionReturn } from "@/types";
 import { MessageHistory } from "./MessageHistory";
+import {
+  ConversationImages,
+  useConversationImages,
+} from "@/components/ConversationImages";
 
 export const Input = ({
   isPopoverOpen,
@@ -34,7 +38,15 @@ export const Input = ({
   isHidden,
   keepEngaged,
   setKeepEngaged,
+  attachedFiles,
 }: UseCompletionReturn & { isHidden: boolean }) => {
+  const imagesByMessage = useConversationImages(
+    currentConversationId,
+    conversationHistory,
+    attachedFiles,
+    isLoading,
+  );
+
   return (
     <div className="relative flex-1">
       <Popover
@@ -69,6 +81,7 @@ export const Input = ({
                 <div className="absolute select-none right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
                   <MessageHistory
                     conversationHistory={conversationHistory}
+                    imagesByMessage={imagesByMessage}
                     currentConversationId={currentConversationId}
                     onStartNewConversation={startNewConversation}
                     messageHistoryOpen={messageHistoryOpen}
@@ -167,6 +180,9 @@ export const Input = ({
                 </div>
               )}
               {response && <Markdown>{response}</Markdown>}
+              {keepEngaged && isLoading && (
+                <ConversationImages files={attachedFiles} />
+              )}
 
               {/* Conversation History - Separate scroll, no auto-scroll */}
               {keepEngaged && conversationHistory.length > 1 && (
@@ -201,6 +217,11 @@ export const Input = ({
                             </span>
                           </div>
                           <Markdown>{message.content}</Markdown>
+                          {message.role === "user" && (
+                            <ConversationImages
+                              files={imagesByMessage[message.id] ?? message.attachedFiles}
+                            />
+                          )}
                         </div>
                       );
                     })}
