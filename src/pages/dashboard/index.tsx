@@ -1,3 +1,4 @@
+import { FlatSelect } from "@/components/FlatSelect";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { saveItem } from "@/lib/personal-keys";
@@ -87,26 +88,22 @@ const Dashboard = () => {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm space-y-2">
             <span>Provider</span>
-            <select
-              aria-label="AI provider"
+            <FlatSelect
+              label="AI provider"
               value={selected.provider}
-              className="block w-full h-10 rounded-none border bg-background px-3"
-              onChange={(e) => {
-                app.onSetSelectedAIProvider({
-                  provider: e.target.value,
-                  variables: {},
-                });
+              placeholder="Choose a provider"
+              options={[
+                { value: "", label: "Choose a provider" },
+                ...app.allAiProviders.flatMap((p) =>
+                  p.id ? [{ value: p.id, label: p.id }] : [],
+                ),
+              ]}
+              onValueChange={(value) => {
+                app.onSetSelectedAIProvider({ provider: value, variables: {} });
                 setKey("");
                 setTestReply("");
               }}
-            >
-              <option value="">Choose a provider</option>
-              {app.allAiProviders.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id}
-                </option>
-              ))}
-            </select>
+            />
           </label>
           <label className="text-sm space-y-2">
             <span>Model ID</span>
@@ -222,20 +219,19 @@ const Dashboard = () => {
           <div className="flex flex-wrap gap-3 items-center">
             <label className="text-sm">
               Model{" "}
-              <select
-                aria-label="Whisper model"
-                className="ml-2 h-10 rounded-none border bg-background px-3"
+              <FlatSelect
+                label="Whisper model"
                 value={whisper.model}
+                className="w-auto min-w-48"
                 disabled={!!busy}
-                onChange={(e) =>
-                  setWhisper({ ...whisper, model: e.target.value })
-                }
-              >
-                <option value="tiny.en">Tiny · English · faster</option>
-                <option value="base.en">Base · English · balanced</option>
-                <option value="tiny">Tiny · multilingual</option>
-                <option value="base">Base · multilingual</option>
-              </select>
+                onValueChange={(model) => setWhisper({ ...whisper, model })}
+                options={[
+                  { value: "tiny.en", label: "Tiny · English · faster" },
+                  { value: "base.en", label: "Base · English · balanced" },
+                  { value: "tiny", label: "Tiny · multilingual" },
+                  { value: "base", label: "Base · multilingual" },
+                ]}
+              />
             </label>
             <Button
               variant="outline"
@@ -289,16 +285,16 @@ const Dashboard = () => {
           <Button variant="outline" onClick={() => selectPrompt(false)}>
             General assistant
           </Button>
-          <select
-            aria-label="Coding language"
-            className="h-9 border rounded-none bg-background px-2 text-sm"
+          <FlatSelect
+            label="Coding language"
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-          >
-            {["Python", "JavaScript", "Java", "C++"].map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
+            className="w-auto min-w-28"
+            onValueChange={setLanguage}
+            options={["Python", "JavaScript", "Java", "C++"].map((value) => ({
+              value,
+              label: value,
+            }))}
+          />
           <Button variant="outline" onClick={() => selectPrompt(true)}>
             Coding practice
           </Button>
