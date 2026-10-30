@@ -290,7 +290,7 @@ const Dashboard = () => {
             value={language}
             className="w-auto min-w-28"
             onValueChange={setLanguage}
-            options={["Python", "JavaScript", "Java", "C++"].map((value) => ({
+            options={["Python", "JavaScript", "TypeScript", "Java", "C", "C++", "Go"].map((value) => ({
               value,
               label: value,
             }))}
