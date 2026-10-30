@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  if(cmd==='check_system_audio_access')return true;
  if(cmd==='transcribe_local_audio'){window.sttMaximum=Math.max(window.sttMaximum,++window.sttActive);await new Promise(r=>setTimeout(r,150));window.sttActive--;return 'Speech '+window.calls.filter(c=>c.cmd==='transcribe_local_audio').length;}
  if(cmd==='plugin:sql|load')return 'sqlite:huh.db';
- if(cmd==='plugin:sql|select')return [];
+ if(cmd==='plugin:sql|select')return args.query.includes('FROM system_prompts WHERE id')?[{id:1,name:'Coding practice · Python',prompt:'fixture coding prompt'}]:[];
  if(cmd==='plugin:sql|execute')return [1,1];
  if(cmd==='get_app_version')return '0.1.9-personal';
  if(cmd==='local_whisper_status')return {available:true,model_ready:true,python_path:'/test/python',model:'tiny.en'};
@@ -43,7 +43,8 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  await page.getByRole('button',{name:'Prepare & use local Whisper',exact:true}).click();
  await page.getByText('Local Whisper is ready. Your first recording can now be transcribed.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Coding practice',exact:true}).click();
- assert.ok((await page.evaluate(()=>localStorage.getItem('system_prompt')))||await page.getByText('Coding practice selected · Python').count());
+ await page.getByText('Coding practice · Python saved. Use @ to insert it into a chat.',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('system_prompt')),null);
  fs.mkdirSync('tests/artifacts',{recursive:true});
  await page.screenshot({path:'tests/artifacts/setup.png'});
  for(const route of ['/chats','/dev-space','/settings','/audio','/responses','/shortcuts','/screenshot','/system-prompts']){

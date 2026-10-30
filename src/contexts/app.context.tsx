@@ -1,6 +1,5 @@
 import {
   AI_PROVIDERS,
-  DEFAULT_SYSTEM_PROMPT,
   SPEECH_TO_TEXT_PROVIDERS,
   STORAGE_KEYS,
 } from "@/config";
@@ -70,11 +69,6 @@ const AppContext = createContext<IContextType | undefined>(undefined);
 
 // Create the provider component
 export const AppProvider = ({ children }: { children: ReactNode }) => {
-  const [systemPrompt, setSystemPrompt] = useState<string>(
-    safeLocalStorage.getItem(STORAGE_KEYS.SYSTEM_PROMPT) ||
-      DEFAULT_SYSTEM_PROMPT
-  );
-
   const [selectedAudioDevices, setSelectedAudioDevices] = useState<{
     input: { id: string; name: string };
     output: { id: string; name: string };
@@ -162,16 +156,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     syncLocalFeatures();
   }, [localFeaturesEnabled]);
 
-  // Function to load AI, STT, system prompt and screenshot config data from storage
+  // Function to load provider and screenshot config data from storage
   const loadData = () => {
-    // Load system prompt
-    const savedSystemPrompt = safeLocalStorage.getItem(
-      STORAGE_KEYS.SYSTEM_PROMPT
-    );
-    if (savedSystemPrompt) {
-      setSystemPrompt(savedSystemPrompt || DEFAULT_SYSTEM_PROMPT);
-    }
-
     // Load screenshot configuration
     const savedScreenshotConfig = safeLocalStorage.getItem(
       STORAGE_KEYS.SCREENSHOT_CONFIG
@@ -388,7 +374,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         e.key === STORAGE_KEYS.SELECTED_AI_PROVIDER ||
         e.key === STORAGE_KEYS.CUSTOM_SPEECH_PROVIDERS ||
         e.key === STORAGE_KEYS.SELECTED_STT_PROVIDER ||
-        e.key === STORAGE_KEYS.SYSTEM_PROMPT ||
         e.key === STORAGE_KEYS.SCREENSHOT_CONFIG ||
         e.key === STORAGE_KEYS.CUSTOMIZABLE ||
         e.key === STORAGE_KEYS.SELECTED_AUDIO_DEVICES
@@ -534,8 +519,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   // Create the context value (extend IContextType accordingly)
   const value: IContextType = {
-    systemPrompt,
-    setSystemPrompt,
     allAiProviders,
     customAiProviders,
     selectedAIProvider,

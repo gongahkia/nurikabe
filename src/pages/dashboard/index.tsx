@@ -14,8 +14,9 @@ import {
 import { Button, Input } from "@/components";
 import { PageLayout } from "@/layouts";
 import { useApp } from "@/contexts";
-import { fetchAIResponse, safeLocalStorage } from "@/lib";
-import { DEFAULT_SYSTEM_PROMPT, STORAGE_KEYS } from "@/config";
+import { fetchAIResponse } from "@/lib";
+import { createSystemPrompt, getAllSystemPrompts } from "@/lib/database";
+import { DEFAULT_SYSTEM_PROMPT } from "@/config";
 import dsaPrompt from "@/config/presets/dsa.txt?raw";
 
 type WhisperStatus = {
@@ -61,18 +62,17 @@ const Dashboard = () => {
       setBusy(null);
     }
   };
-  const selectPrompt = (coding: boolean) => {
+  const savePrompt = (coding: boolean) => run("prompt", async () => {
+    const name = coding ? `Coding practice · ${language}` : "General assistant";
     const prompt = coding
       ? `${dsaPrompt}\n\nUse ${language} for all code.`
       : DEFAULT_SYSTEM_PROMPT;
-    app.setSystemPrompt(prompt);
-    safeLocalStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, prompt);
-    setNotice(
-      coding
-        ? `Coding practice selected · ${language}`
-        : "General assistant selected",
-    );
-  };
+    const saved = await getAllSystemPrompts();
+    if (!saved.some((item) => item.name === name)) {
+      await createSystemPrompt({ name, prompt });
+    }
+    setNotice(`${name} saved. Use @ to insert it into a chat.`);
+  });
   return (
     <PageLayout
       title="huh — your personal assistant"
@@ -278,11 +278,11 @@ const Dashboard = () => {
         <div className="flex gap-3 items-start">
           <MessageSquare className="size-5 mt-0.5 text-muted-foreground" />
           <div>
-            <h2 className="font-semibold">3. Choose a starting point</h2>
+            <h2 className="font-semibold">3. Save a starting prompt</h2>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => selectPrompt(false)}>
+          <Button variant="outline" disabled={!!busy} onClick={() => savePrompt(false)}>
             General assistant
           </Button>
           <FlatSelect
@@ -295,7 +295,7 @@ const Dashboard = () => {
               label: value,
             }))}
           />
-          <Button variant="outline" onClick={() => selectPrompt(true)}>
+          <Button variant="outline" disabled={!!busy} onClick={() => savePrompt(true)}>
             Coding practice
           </Button>
         </div>

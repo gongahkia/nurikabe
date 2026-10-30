@@ -54,7 +54,6 @@ export const useChatCompletion = (
   const {
     selectedAIProvider,
     allAiProviders,
-    systemPrompt,
     screenshotConfiguration,
     setScreenshotConfiguration,
     selectedSttProvider,
@@ -229,7 +228,6 @@ export const useChatCompletion = (
           for await (const chunk of fetchAIResponse({
             provider: useHostedAPI ? undefined : provider,
             selectedProvider: selectedAIProvider,
-            systemPrompt: systemPrompt || undefined,
             history: messageHistory,
             userMessage: input,
             imagesBase64,
@@ -379,7 +377,6 @@ export const useChatCompletion = (
       state.attachedFiles,
       selectedAIProvider,
       allAiProviders,
-      systemPrompt,
       messages,
       conversationId,
       setMessages,

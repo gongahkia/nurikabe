@@ -6,7 +6,6 @@ import { useApp } from "@/contexts";
 import { fetchSTT, fetchAIResponse } from "@/lib/functions";
 import {
   DEFAULT_QUICK_ACTIONS,
-  DEFAULT_SYSTEM_PROMPT,
   STORAGE_KEYS,
 } from "@/config";
 import {
@@ -191,7 +190,6 @@ export function useSystemAudio() {
   );
 
   // Context management states
-  const [useSystemPrompt, setUseSystemPrompt] = useState<boolean>(true);
   const [contextContent, setContextContent] = useState<string>("");
 
   const {
@@ -199,27 +197,13 @@ export function useSystemAudio() {
     allSttProviders,
     selectedAIProvider,
     allAiProviders,
-    systemPrompt,
     selectedAudioDevices,
   } = useApp();
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
-  // Load context settings and VAD config from localStorage on mount
+  // Load recording settings. Prompt context belongs to this conversation only.
   useEffect(() => {
-    const savedContext = safeLocalStorage.getItem(
-      STORAGE_KEYS.SYSTEM_AUDIO_CONTEXT,
-    );
-    if (savedContext) {
-      try {
-        const parsed = JSON.parse(savedContext);
-        setUseSystemPrompt(parsed.useSystemPrompt ?? true);
-        setContextContent(parsed.contextContent ?? "");
-      } catch (error) {
-        console.error("Failed to load system audio context:", error);
-      }
-    }
-
     // Load VAD config
     const savedVadConfig = safeLocalStorage.getItem("vad_config");
     if (savedVadConfig) {
@@ -325,41 +309,6 @@ export function useSystemAudio() {
     };
   }, [enqueueAudio, submitManualDraft]);
 
-  // Context management functions
-  const saveContextSettings = useCallback(
-    (usePrompt: boolean, content: string) => {
-      try {
-        const contextSettings = {
-          useSystemPrompt: usePrompt,
-          contextContent: content,
-        };
-        safeLocalStorage.setItem(
-          STORAGE_KEYS.SYSTEM_AUDIO_CONTEXT,
-          JSON.stringify(contextSettings),
-        );
-      } catch (error) {
-        console.error("Failed to save context settings:", error);
-      }
-    },
-    [],
-  );
-
-  const updateUseSystemPrompt = useCallback(
-    (value: boolean) => {
-      setUseSystemPrompt(value);
-      saveContextSettings(value, contextContent);
-    },
-    [contextContent, saveContextSettings],
-  );
-
-  const updateContextContent = useCallback(
-    (content: string) => {
-      setContextContent(content);
-      saveContextSettings(useSystemPrompt, content);
-    },
-    [useSystemPrompt, saveContextSettings],
-  );
-
   // Quick actions management
   const saveQuickActions = useCallback((actions: string[]) => {
     try {
@@ -395,10 +344,6 @@ export function useSystemAudio() {
   const handleQuickActionClick = async (action: string) => {
     setError("");
 
-    const effectiveSystemPrompt = useSystemPrompt
-      ? systemPrompt || DEFAULT_SYSTEM_PROMPT
-      : contextContent || DEFAULT_SYSTEM_PROMPT;
-
     // Include the most recent transcription in conversation history if it exists
     let updatedMessages = [...conversation.messages];
 
@@ -432,7 +377,7 @@ export function useSystemAudio() {
       return { role: msg.role, content: msg.content };
     });
 
-    await processWithAI(action, effectiveSystemPrompt, previousMessages);
+    await processWithAI(action, contextContent, previousMessages);
   };
 
   const startContinuousRecording = useCallback(async () => {
@@ -514,6 +459,9 @@ export function useSystemAudio() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       const signal = controller.signal;
+      const userMessage = prompt.trim()
+        ? `${prompt.trim()}\n\n${transcription}`
+        : transcription;
 
       try {
         setIsAIProcessing(true);
@@ -540,9 +488,8 @@ export function useSystemAudio() {
           for await (const chunk of fetchAIResponse({
             provider: useHostedAPI ? undefined : provider,
             selectedProvider: selectedAIProvider,
-            systemPrompt: prompt,
             history: previousMessages,
-            userMessage: transcription,
+            userMessage,
             imagesBase64: screenshotImage ? [screenshotImage] : [],
             signal,
           })) {
@@ -573,7 +520,7 @@ export function useSystemAudio() {
               {
                 id: generateMessageId("user", timestamp),
                 role: "user" as const,
-                content: transcription,
+                content: userMessage,
                 timestamp,
               },
               {
@@ -589,6 +536,7 @@ export function useSystemAudio() {
           conversationRef.current = next;
           setConversation(next);
           await saveConversation(next);
+          setContextContent((current) => current === prompt ? "" : current);
           setScreenshotImage(null);
           return true;
         }
@@ -624,8 +572,7 @@ export function useSystemAudio() {
       setError("");
       return await processWithAI(
         transcription,
-        (useSystemPrompt ? systemPrompt : contextContent) ||
-          DEFAULT_SYSTEM_PROMPT,
+        contextContent,
         conversationRef.current.messages.map((m) => ({
           role: m.role,
           content: m.content,
@@ -658,6 +605,7 @@ export function useSystemAudio() {
       captureEpoch.current++;
       // Set up conversation
       const conversationId = generateConversationId("sysaudio");
+      setContextContent("");
       setConversation({
         id: conversationId,
         title: "",
@@ -833,6 +781,7 @@ export function useSystemAudio() {
     };
     conversationRef.current = fresh;
     setConversation(fresh);
+    setContextContent("");
     setLastTranscription("");
     setLastAIResponse("");
     setError("");
@@ -1004,10 +953,8 @@ export function useSystemAudio() {
     // AI processing
     processWithAI,
     // Context management
-    useSystemPrompt,
-    setUseSystemPrompt: updateUseSystemPrompt,
     contextContent,
-    setContextContent: updateContextContent,
+    setContextContent,
     startNewConversation,
     // Window resize
     resizeWindow,

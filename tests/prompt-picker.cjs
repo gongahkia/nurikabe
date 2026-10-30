@@ -25,6 +25,7 @@ const prompts = [
         provider: 'openai', variables: { api_key: 'fixture-key', model: 'fixture-model' },
       }));
       localStorage.setItem('system_prompt', 'Base instruction');
+      localStorage.setItem('selected_system_prompt_id', '1');
       localStorage.setItem('chat_history_migrated_to_sqlite', 'true');
       window.emitTest = (name, payload) => callbacks[events[name]]?.({ event: name, payload, id: 1 });
       window.__TAURI_INTERNALS__ = {
@@ -158,14 +159,47 @@ const prompts = [
     });
     assert.equal(requests.length, 2);
     assert.ok(JSON.stringify(requests[1]).includes('Review this'));
+
+    // An old globally selected prompt and browsing/editing the library never affect a new chat.
+    await page.goto('http://127.0.0.1:1420/system-prompts');
+    await page.getByText('Code review', { exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.goto('http://127.0.0.1:1420/');
+    const chat = page.getByPlaceholder('Ask me anything or @...');
+    const send = async (text) => {
+      const saves = await page.evaluate(() => window.calls.filter((c) => c.cmd === 'save_conversation_atomic').length);
+      await chat.fill(text);
+      await chat.press('Enter');
+      await page.waitForFunction((before) => window.calls.filter((c) => c.cmd === 'save_conversation_atomic').length > before, saves);
+      await page.waitForFunction(() => document.querySelector('textarea[placeholder="Ask me anything or @..."]').value === '');
+      return requests[requests.length - 1];
+    };
+    const clean = await send('A clean new question');
+    assert.ok(!JSON.stringify(clean).includes(prompts[0].prompt.split('\n')[0]));
+    assert.ok(!JSON.stringify(clean).includes('Base instruction'));
+
+    await chat.fill('Scoped question @code');
+    await page.getByRole('option', { name: 'Code review', exact: true }).click();
+    const scopedDraft = await chat.inputValue();
+    const scoped = await send(scopedDraft);
+    assert.ok(JSON.stringify(scoped).includes('Use TypeScript.'));
+    const followUp = await send('Continue the same conversation');
+    assert.ok(JSON.stringify(followUp).includes('Use TypeScript.'), 'An intentional @ insert remains in the same chat history');
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('newConversation')));
+    const fresh = await send('A separate new conversation');
+    assert.ok(!JSON.stringify(fresh).includes('Use TypeScript.'), 'A new conversation does not inherit an @ insert');
+    assert.ok(requests.every((request) => !JSON.stringify(request).includes('Base instruction')), 'Legacy global selection is ignored in both composers');
     assert.deepEqual(errors, []);
     fs.mkdirSync('tests/artifacts', { recursive: true });
     fs.writeFileSync('tests/artifacts/prompt-picker-results.json', JSON.stringify({
       passed: true, typedAtOnly: true, keyboardAndMouse: true,
       preservesMultilineDraft: true, noAutoSend: true, refreshesSavedPrompts: true,
       handlesEmptyAndFailure: true, bothComposers: true, errors,
+      noGlobalPrompt: true, preservesSameChatHistory: true, newChatStartsClean: true,
     }, null, 2));
-    console.log('Prompt picker passed: both composers, keyboard/mouse, prefix payload, no auto-send, refresh, empty/error states.');
+    console.log('Prompt picker passed: both composers, picker controls, explicit prompts retained in history, and new chats ignore legacy global prompts.');
   } finally {
     await browser.close();
   }

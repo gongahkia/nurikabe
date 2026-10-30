@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  if(cmd==='check_system_audio_access')return true;
  if(cmd==='transcribe_local_audio'){if(window.failNextStt){window.failNextStt=false;throw new Error('Synthetic transcription failure');} window.sttMaximum=Math.max(window.sttMaximum,++window.sttActive);await new Promise(r=>setTimeout(r,150));window.sttActive--;return 'Speech '+window.calls.filter(c=>c.cmd==='transcribe_local_audio').length;}
  if(cmd==='plugin:sql|load')return 'sqlite:huh.db';
- if(cmd==='plugin:sql|select')return [];
+ if(cmd==='plugin:sql|select')return args.query.includes('FROM system_prompts')?[{id:1,name:'Audio brief',prompt:'Only in this audio conversation.'}]:[];
  if(cmd==='plugin:sql|execute')return [1,1];
  if(cmd==='plugin:macos-permissions|check_screen_recording_permission')return true;
  if(cmd==='capture_to_base64')return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0N8AAAAASUVORK5CYII=';
@@ -33,7 +33,12 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  });
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 
- await context.addInitScript(()=>localStorage.setItem('curl_selected_ai_provider',JSON.stringify({provider:'openai',variables:{api_key:'fixture',model:'fixture'}})));
+ await context.addInitScript(()=>{
+  localStorage.setItem('curl_selected_ai_provider',JSON.stringify({provider:'openai',variables:{api_key:'fixture',model:'fixture'}}));
+  localStorage.setItem('system_prompt','LEGACY_GLOBAL_PROMPT');
+  localStorage.setItem('selected_system_prompt_id','1');
+  localStorage.setItem('system_audio_context',JSON.stringify({useSystemPrompt:false,contextContent:'LEGACY_AUDIO_CONTEXT'}));
+ });
  // The first page was created before this initializer; initialize its provider on navigation.
  const requests=[];
  await context.route('https://api.openai.com/**',async route=>{requests.push(JSON.parse(route.request().postData()));await route.fulfill({status:200,contentType:'text/event-stream',body:'data: {"choices":[{"delta":{"content":"One answer for the complete question"}}]}\n\ndata: [DONE]\n\n'});});
@@ -94,9 +99,31 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  await page.getByRole('button',{name:'Start Recording',exact:true}).waitFor();
  const before=await sttCount();await page.evaluate(()=>window.emitTest('speech-detected',window.testAudio));await page.waitForTimeout(150);
  assert.equal(await sttCount(),before);assert.equal(requests.length,3);
+ // Saved global/context settings cannot leak into an audio conversation.
+ assert.ok(requests.every(r=>!JSON.stringify(r).includes('LEGACY_GLOBAL_PROMPT')&&!JSON.stringify(r).includes('LEGACY_AUDIO_CONTEXT')));
+ await page.getByRole('button',{name:'Settings',exact:true}).last().click();
+ const contextInput=page.getByRole('combobox',{name:'Audio conversation context',exact:true});
+ assert.equal(await contextInput.inputValue(),'');
+ await contextInput.fill('@');
+ await page.getByRole('option',{name:'Audio brief',exact:true}).click();
+ const sendRecording=async()=>{
+  const count=requests.length;
+  await page.getByRole('button',{name:'Start Recording',exact:true}).click();
+  await page.getByRole('button',{name:'Stop & Send',exact:true}).click();
+  await page.getByRole('button',{name:'Start Recording',exact:true}).waitFor();
+  assert.equal(requests.length,count+1);
+  return requests[requests.length-1];
+ };
+ assert.ok(JSON.stringify(await sendRecording()).includes('Only in this audio conversation.'));
+ assert.equal(await contextInput.inputValue(),'');
+ assert.ok(await page.evaluate(()=>window.calls.filter(c=>c.cmd==='save_conversation_atomic').at(-1).args.conversation.messages.some(m=>m.content.includes('Only in this audio conversation.'))),'Explicit audio prompts are saved in chat history');
+ assert.ok(JSON.stringify(await sendRecording()).includes('Only in this audio conversation.'),'Intentional context stays in the same audio conversation');
+ await page.getByRole('button',{name:'New',exact:true}).click();
+ assert.equal(await contextInput.inputValue(),'');
+ assert.ok(!JSON.stringify(await sendRecording()).includes('Only in this audio conversation.'),'New audio conversations start without the previous context');
  assert.deepEqual(errors,[]);
  fs.mkdirSync('tests/artifacts',{recursive:true});
  await page.screenshot({path:'tests/artifacts/manual-send.png'});
- fs.writeFileSync('tests/artifacts/manual-audio-results.json',JSON.stringify({passed:true,noSendOnPause:true,noSendOnLimit:true,retryPreservesRecording:true,screenshotIncluded:true,oneRequestPerSend:true,discardAndStaleIgnored:true,noSendWhileTyping:true,modeSwitchStopsAuto:true,requests:requests.length,errors},null,2));
+ fs.writeFileSync('tests/artifacts/manual-audio-results.json',JSON.stringify({passed:true,noSendOnPause:true,noSendOnLimit:true,retryPreservesRecording:true,screenshotIncluded:true,oneRequestPerSend:true,discardAndStaleIgnored:true,noSendWhileTyping:true,modeSwitchStopsAuto:true,noGlobalPrompt:true,conversationScopedContext:true,requests:requests.length,errors},null,2));
  await browser.close();console.log('Manual audio passed: waits for Send, holds at limit, retries, attaches screenshot, discards safely, and switches modes.');
 })().catch(e=>{console.error(e);process.exit(1)});

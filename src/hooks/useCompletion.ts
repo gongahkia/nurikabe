@@ -56,7 +56,6 @@ export const useCompletion = () => {
   const {
     selectedAIProvider,
     allAiProviders,
-    systemPrompt,
     screenshotConfiguration,
     setScreenshotConfiguration,
   } = useApp();
@@ -214,7 +213,6 @@ export const useCompletion = () => {
           for await (const chunk of fetchAIResponse({
             provider: useHostedAPI ? undefined : provider,
             selectedProvider: selectedAIProvider,
-            systemPrompt: systemPrompt || undefined,
             history: messageHistory,
             userMessage: input,
             imagesBase64,
@@ -290,7 +288,6 @@ export const useCompletion = () => {
       state.attachedFiles,
       selectedAIProvider,
       allAiProviders,
-      systemPrompt,
       state.conversationHistory,
     ]
   );
@@ -617,7 +614,6 @@ export const useCompletion = () => {
             for await (const chunk of fetchAIResponse({
               provider: useHostedAPI ? undefined : provider,
               selectedProvider: selectedAIProvider,
-              systemPrompt: systemPrompt || undefined,
               history: messageHistory,
               userMessage: prompt,
               imagesBase64: [base64],
@@ -704,7 +700,6 @@ export const useCompletion = () => {
       state.conversationHistory,
       selectedAIProvider,
       allAiProviders,
-      systemPrompt,
       saveCurrentConversation,
       inputRef,
     ]

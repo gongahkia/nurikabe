@@ -18,7 +18,6 @@ import {
   PlusIcon,
   Pencil,
   Trash2,
-  CheckCircle2,
   WandSparklesIcon,
 } from "lucide-react";
 import { DeleteSystemPrompt } from "./Delete";
@@ -34,8 +33,6 @@ const SystemPrompts = () => {
     createPrompt,
     deletePrompt,
     updatePrompt,
-    selectedPromptId,
-    handleSelectPrompt,
     clearError,
   } = useSystemPrompts();
 
@@ -106,12 +103,10 @@ const SystemPrompts = () => {
         });
       } else {
         // Create new prompt
-        const newPrompt = await createPrompt({
+        await createPrompt({
           name: form.name,
           prompt: form.prompt,
         });
-        // Auto-select the newly created prompt
-        handleSelectPrompt(newPrompt.id);
       }
 
       setForm({ name: "", prompt: "" });
@@ -130,13 +125,6 @@ const SystemPrompts = () => {
     await deletePrompt(id);
     setForm({ name: "", prompt: "" });
     setIsDeleteDialogOpen(false);
-  };
-
-  /**
-   * Handle selecting a prompt card
-   */
-  const handleCardClick = (promptId: number) => {
-    handleSelectPrompt(promptId);
   };
 
   /**
@@ -186,20 +174,12 @@ const SystemPrompts = () => {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 pb-4">
           {filteredPrompts.reverse().map((prompt) => {
-            const isSelected = selectedPromptId === prompt.id;
             return (
               <Card
                 key={prompt.id}
-                className={`relative border  lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-colors hover:shadow-none ${
-                  isSelected
-                    ? "!bg-primary/5 dark:!bg-primary/10 border-primary"
-                    : "!bg-black/5 dark:!bg-white/5 border-transparent"
-                }`}
-                onClick={() => handleCardClick(prompt.id)}
+                className="relative border lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-colors hover:shadow-none !bg-black/5 dark:!bg-white/5 border-transparent"
+                onClick={() => handleEditClick(prompt.id)}
               >
-                {isSelected && (
-                  <CheckCircle2 className="size-5 text-green-500 flex-shrink-0 absolute top-2 right-2" />
-                )}
                 <CardHeader className="p-0 pb-0 select-none">
                   <div className="flex items-start justify-between gap-2 relative">
                     <div className="flex-1 space-y-1.5">
