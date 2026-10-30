@@ -1,3 +1,4 @@
+// Requires a dev/preview server on 127.0.0.1:1420. Desktop capture events and provider responses are simulated.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict');const fs=require('node:fs');
 (async()=>{
@@ -57,7 +58,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  // An error preserves the recording for retry, without sending anything to AI.
  await page.evaluate(()=>window.failNextStt=true);
  await page.getByRole('button',{name:'Send recording',exact:true}).click();
- await page.getByText('Synthetic transcription failure',{exact:true}).waitFor();
+ await page.getByText('Synthetic transcription failure',{exact:true}).first().waitFor();
  await page.getByRole('button',{name:'Send recording',exact:true}).waitFor();
  assert.equal(requests.length,0);
  await page.getByRole('button',{name:'Send recording',exact:true}).evaluate(el=>{el.click();el.click();});
@@ -74,6 +75,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  await page.getByRole('button',{name:'Stop & Send',exact:true}).click();
  await page.getByRole('button',{name:'Start Recording',exact:true}).waitFor();
  assert.equal(requests.length,2);
+ await page.evaluate(()=>window.delayCaptureStart=0);
  // Discarded/stale recordings cannot escape into a later recording.
  await page.getByRole('button',{name:'Start Recording',exact:true}).click();
  const discardedId=await page.evaluate(()=>window.recordingId);

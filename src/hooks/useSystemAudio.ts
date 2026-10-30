@@ -225,7 +225,12 @@ export function useSystemAudio() {
     if (savedVadConfig) {
       try {
         const parsed = JSON.parse(savedVadConfig);
-        setVadConfig(parsed);
+        setVadConfig({
+          ...DEFAULT_VAD_CONFIG,
+          ...parsed,
+          enabled:
+            safeLocalStorage.getItem("system_audio_reply_mode") === "auto",
+        });
       } catch (error) {
         console.error("Failed to load VAD config:", error);
       }
@@ -297,12 +302,16 @@ export function useSystemAudio() {
         setIsRecordingInContinuousMode(false);
         manualSessionRef.current = null;
       }),
-      register<{recording_id: string; message: string}>("manual-audio-error", payload => {
-        if (!current(payload.recording_id)) return;
-        setError(`Failed to process audio: ${payload.message}`);
-        setIsProcessing(false); setIsRecordingInContinuousMode(false);
-        manualSessionRef.current = null;
-      }),
+      register<{ recording_id: string; message: string }>(
+        "manual-audio-error",
+        (payload) => {
+          if (!current(payload.recording_id)) return;
+          setError(`Failed to process audio: ${payload.message}`);
+          setIsProcessing(false);
+          setIsRecordingInContinuousMode(false);
+          manualSessionRef.current = null;
+        },
+      ),
       register<string>("speech-detected", (payload) => {
         if (vadModeRef.current) enqueueAudio(payload, captureEpoch.current);
       }),
@@ -450,7 +459,8 @@ export function useSystemAudio() {
     setIsRecordingInContinuousMode(true);
     try {
       await invoke("stop_system_audio_capture");
-      if (epoch !== captureEpoch.current || manualSessionRef.current?.id !== id) return;
+      if (epoch !== captureEpoch.current || manualSessionRef.current?.id !== id)
+        return;
       await invoke("start_system_audio_capture", {
         vadConfig: { ...vadConfig, enabled: false },
         deviceId:
@@ -463,7 +473,7 @@ export function useSystemAudio() {
       if (!session || session.id !== id || epoch !== captureEpoch.current) {
         await invoke("stop_system_audio_capture");
       } else if (session.sendRequested) {
-        await invoke("manual_stop_continuous", {recordingId: id});
+        await invoke("manual_stop_continuous", { recordingId: id });
       }
     } catch (e) {
       if (epoch === captureEpoch.current) {
@@ -838,6 +848,10 @@ export function useSystemAudio() {
       vadModeRef.current = config.enabled;
       setVadConfig(config);
       safeLocalStorage.setItem("vad_config", JSON.stringify(config));
+      safeLocalStorage.setItem(
+        "system_audio_reply_mode",
+        config.enabled ? "auto" : "manual",
+      );
       try {
         if (changedMode) {
           captureEpoch.current++;

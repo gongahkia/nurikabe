@@ -338,7 +338,10 @@ async fn run_continuous_capture(
     };
     let _ = app.emit("continuous-recording-stopped", &recording_id);
     if audio_buffer.is_empty() {
-        let _ = app.emit("manual-audio-error", serde_json::json!({"recording_id": recording_id, "message": "No audio recorded"}));
+        let _ = app.emit(
+            "manual-audio-error",
+            serde_json::json!({"recording_id": recording_id, "message": "No audio recorded"}),
+        );
         return;
     }
     let cleaned = apply_noise_gate(&audio_buffer, config.noise_gate_threshold);
@@ -355,7 +358,10 @@ async fn run_continuous_capture(
             );
         }
         Err(error) => {
-            let _ = app.emit("manual-audio-error", serde_json::json!({"recording_id": recording_id, "message": error}));
+            let _ = app.emit(
+                "manual-audio-error",
+                serde_json::json!({"recording_id": recording_id, "message": error}),
+            );
         }
     }
 }
