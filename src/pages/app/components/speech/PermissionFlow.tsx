@@ -127,7 +127,7 @@ export const PermissionFlow = ({
   return (
     <div
       className={cn(
-        "rounded-xl border p-4",
+        "rounded-none border p-4",
         config.bgColor,
         config.borderColor
       )}

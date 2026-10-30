@@ -88,7 +88,7 @@ export const MessageHistory = ({
               .map((message) => (
                 <div
                   key={message.id}
-                  className={`p-3 rounded-lg ${
+                  className={`p-3 rounded-none ${
                     message.role === "user"
                       ? "bg-primary/10 border-l-4 border-primary"
                       : "bg-muted/50"

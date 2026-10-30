@@ -15,7 +15,7 @@ export const ModeSwitcher = ({
   return (
     <div
       className={cn(
-        "flex bg-muted rounded-lg w-full p-0.5 gap-0.5",
+        "flex bg-muted rounded-none w-full p-0.5 gap-0.5",
         disabled && "opacity-50 pointer-events-none"
       )}
     >
@@ -24,9 +24,9 @@ export const ModeSwitcher = ({
         onClick={() => onModeChange(true)}
         disabled={disabled}
         className={cn(
-          "flex-1 flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-md transition-all",
+          "flex-1 flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-none transition-colors",
           isVadMode
-            ? "bg-background shadow-sm text-foreground"
+            ? "bg-background shadow-none text-foreground"
             : "text-muted-foreground hover:text-foreground"
         )}
       >
@@ -43,9 +43,9 @@ export const ModeSwitcher = ({
         onClick={() => onModeChange(false)}
         disabled={disabled}
         className={cn(
-          "flex-1 flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-md transition-all",
+          "flex-1 flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-none transition-colors",
           !isVadMode
-            ? "bg-background shadow-sm text-foreground"
+            ? "bg-background shadow-none text-foreground"
             : "text-muted-foreground hover:text-foreground"
         )}
       >

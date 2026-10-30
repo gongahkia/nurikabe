@@ -77,18 +77,18 @@ const Dashboard = () => {
       title="huh — your personal assistant"
       description="Your AI provider. Speech processed on this Mac. A workspace that stays yours."
     >
-      <div className="rounded-2xl border bg-muted/30 p-5 flex items-center justify-between gap-4">
+      <div className="border-b pb-5 flex items-center justify-between gap-4">
         <div>
           <p className="font-medium">Make it yours in three steps</p>
           <p className="text-sm text-muted-foreground mt-1">
             Connect a model, check local speech, then open a conversation.
           </p>
         </div>
-        <span className="text-xs rounded-full border bg-background px-3 py-1.5 whitespace-nowrap">
+        <span className="text-xs text-muted-foreground whitespace-nowrap">
           Personal edition
         </span>
       </div>
-      <section className="rounded-2xl border p-5 space-y-4">
+      <section className="border-b py-5 space-y-4">
         <div className="flex gap-3 items-start">
           <KeyRound className="size-5 mt-0.5 text-muted-foreground" />
           <div>
@@ -105,7 +105,7 @@ const Dashboard = () => {
             <select
               aria-label="AI provider"
               value={selected.provider}
-              className="block w-full h-10 rounded-md border bg-background px-3"
+              className="block w-full h-10 rounded-none border bg-background px-3"
               onChange={(e) => {
                 app.onSetSelectedAIProvider({
                   provider: e.target.value,
@@ -208,7 +208,7 @@ const Dashboard = () => {
           </span>
         </div>
         {testReply && (
-          <p className="text-sm rounded-lg bg-muted p-3" aria-live="polite">
+          <p className="text-sm rounded-none bg-muted p-3" aria-live="polite">
             {testReply}
           </p>
         )}
@@ -219,7 +219,7 @@ const Dashboard = () => {
           Custom endpoints and advanced provider settings
         </button>
       </section>
-      <section className="rounded-2xl border p-5 space-y-4">
+      <section className="border-b py-5 space-y-4">
         <div className="flex gap-3 items-start">
           <Mic className="size-5 mt-0.5 text-muted-foreground" />
           <div>
@@ -243,7 +243,7 @@ const Dashboard = () => {
               Model{" "}
               <select
                 aria-label="Whisper model"
-                className="ml-2 h-10 rounded-md border bg-background px-3"
+                className="ml-2 h-10 rounded-none border bg-background px-3"
                 value={whisper.model}
                 disabled={!!busy}
                 onChange={(e) =>
@@ -297,7 +297,7 @@ const Dashboard = () => {
           </p>
         )}
       </section>
-      <section className="rounded-2xl border p-5 space-y-4">
+      <section className="border-b py-5 space-y-4">
         <div className="flex gap-3 items-start">
           <MessageSquare className="size-5 mt-0.5 text-muted-foreground" />
           <div>
@@ -314,7 +314,7 @@ const Dashboard = () => {
           </Button>
           <select
             aria-label="Coding language"
-            className="h-9 border rounded-md bg-background px-2 text-sm"
+            className="h-9 border rounded-none bg-background px-2 text-sm"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
           >
@@ -333,7 +333,7 @@ const Dashboard = () => {
       {(error || notice) && (
         <div
           role={error ? "alert" : "status"}
-          className={`sticky bottom-4 rounded-xl border p-4 text-sm shadow-sm bg-background ${error ? "text-destructive border-destructive/40" : "text-foreground"}`}
+          className={`sticky bottom-4 rounded-none border p-4 text-sm shadow-none bg-background ${error ? "text-destructive border-destructive/40" : "text-foreground"}`}
         >
           {error || notice}
         </div>

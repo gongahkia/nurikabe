@@ -20,7 +20,7 @@ export const Warning = ({ isVadMode }: WarningProps) => {
   const modKey = isMac ? "⌘" : "Ctrl";
 
   return (
-    <div className="rounded-lg border border-border/50 bg-muted/30 overflow-hidden">
+    <div className="rounded-none border border-border/50 bg-muted/30 overflow-hidden">
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
@@ -41,7 +41,7 @@ export const Warning = ({ isVadMode }: WarningProps) => {
       {isExpanded && (
         <div className="px-3 pb-3 space-y-3">
           {/* Current Mode Info */}
-          <div className="flex items-start gap-2 p-2 rounded-md bg-primary/5">
+          <div className="flex items-start gap-2 p-2 rounded-none bg-primary/5">
             {isVadMode ? (
               <AudioWaveformIcon className="w-4 h-4 text-primary mt-0.5" />
             ) : (
@@ -68,43 +68,43 @@ export const Warning = ({ isVadMode }: WarningProps) => {
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[10px]">
-              <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+              <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                 <span className="text-muted-foreground">Scroll down</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                   ↓
                 </kbd>
               </div>
-              <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+              <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                 <span className="text-muted-foreground">Scroll up</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                   ↑
                 </kbd>
               </div>
               {!isVadMode && (
                 <>
-                  <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+                  <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                     <span className="text-muted-foreground">Start/Stop</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                       Enter
                     </kbd>
                   </div>
-                  <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+                  <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                     <span className="text-muted-foreground">Start record</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                       Space
                     </kbd>
                   </div>
-                  <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+                  <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                     <span className="text-muted-foreground">Discard</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                       Esc
                     </kbd>
                   </div>
                 </>
               )}
-              <div className="flex items-center justify-between p-1.5 rounded bg-muted/50">
+              <div className="flex items-center justify-between p-1.5 rounded-none bg-muted/50">
                 <span className="text-muted-foreground">Toggle view</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                <kbd className="px-1.5 py-0.5 rounded-none bg-background border border-border font-mono">
                   {modKey}+K
                 </kbd>
               </div>
@@ -119,7 +119,7 @@ export const Warning = ({ isVadMode }: WarningProps) => {
                 Screenshot Feature
               </span>
             </div>
-            <div className="p-2 rounded-md bg-primary/5 text-[10px] text-muted-foreground space-y-1">
+            <div className="p-2 rounded-none bg-primary/5 text-[10px] text-muted-foreground space-y-1">
               <p>
                 Screenshot: Captures your current screen and attaches it to your
                 next transcription.

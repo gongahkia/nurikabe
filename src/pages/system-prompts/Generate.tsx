@@ -76,7 +76,7 @@ export const GenerateSystemPrompt = ({
       <PopoverContent
         align="end"
         side="bottom"
-        className="w-96 p-4 border shadow-lg"
+        className="w-96 p-4 border shadow-none"
       >
         <div className="space-y-3">
           <div>

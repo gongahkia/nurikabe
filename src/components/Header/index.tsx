@@ -43,7 +43,7 @@ export const Header = ({
       <div className="flex items-center gap-2">
         {allowBackButton && (
           <Button size="icon" variant="outline" onClick={() => navigate(-1)}>
-            <ArrowLeftIcon className="size-3 lg:size-4 transition-all duration-300" />
+            <ArrowLeftIcon className="size-3 lg:size-4 transition-colors duration-300" />
           </Button>
         )}
         <div className="flex flex-col">
@@ -52,7 +52,7 @@ export const Header = ({
               "font-semibold line-clamp-1",
               isMainTitle
                 ? "text-md lg:text-lg"
-                : "text-xs lg:text-sm transition-all duration-300"
+                : "text-xs lg:text-sm transition-colors duration-300"
             )} ${titleClassName}`}
           >
             {title}
@@ -62,7 +62,7 @@ export const Header = ({
               `select-none text-muted-foreground leading-relaxed ${
                 isMainTitle
                   ? "text-xs lg:text-sm"
-                  : "text-[10px] lg:text-xs transition-all duration-300"
+                  : "text-[10px] lg:text-xs transition-colors duration-300"
               } ${descriptionClassName}`
             )}
           >

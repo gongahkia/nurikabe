@@ -36,7 +36,7 @@ export const ChatAudio = ({
           size="icon"
           variant="outline"
           onClick={handleMicClick}
-          className="size-7 lg:size-9 rounded-lg lg:rounded-xl"
+          className="size-7 lg:size-9 rounded-none lg:rounded-none"
           title={isRecording ? "Recording..." : "Voice input"}
           disabled={disabled}
         >

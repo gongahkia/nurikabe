@@ -39,7 +39,7 @@ const Audio = () => {
     >
       <AudioSelection />
 
-      <div className="text-xs text-amber-600 bg-amber-500/10 p-3 rounded-md mb-4 space-y-2">
+      <div className="text-xs text-amber-600 bg-amber-500/10 p-3 rounded-none mb-4 space-y-2">
         <p>
           <strong>⚠️ If selected devices don't work:</strong> Please verify your
           default system audio settings. Go to{" "}

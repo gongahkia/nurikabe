@@ -15,7 +15,7 @@ const Responses = () => {
       description="Customize how AI generates and displays responses"
     >
       {!localFeaturesEnabled && (
-        <div className="p-4 bg-primary/10 border border-primary/20 rounded-lg">
+        <div className="p-4 bg-primary/10 border border-primary/20 rounded-none">
           <p className="text-[10px] lg:text-sm text-foreground font-medium mb-2">
             🔒 Premium Features
           </p>

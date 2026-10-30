@@ -35,7 +35,7 @@ export const ResponseLength = () => {
         {RESPONSE_LENGTHS.map((length) => (
           <Card
             key={length.id}
-            className={`relative p-4 border lg:border-2 shadow-none cursor-pointer transition-all ${
+            className={`relative p-4 border lg:border-2 shadow-none cursor-pointer transition-colors ${
               selectedLength === length.id
                 ? "border-primary"
                 : "border-border hover:border-primary/50"

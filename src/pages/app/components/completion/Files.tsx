@@ -57,7 +57,7 @@ export const Files = ({
 
         {/* File count badge */}
         {attachedFiles.length > 0 && (
-          <div className="absolute -top-2 -right-2 bg-primary-foreground text-primary rounded-full h-5 w-5 flex border border-primary items-center justify-center text-xs font-medium">
+          <div className="absolute -top-2 -right-2 bg-primary-foreground text-primary rounded-none h-5 w-5 flex border border-primary items-center justify-center text-xs font-medium">
             {attachedFiles.length}
           </div>
         )}
@@ -66,7 +66,7 @@ export const Files = ({
           <PopoverContent
             align="end"
             side="bottom"
-            className="w-screen p-0 border shadow-lg overflow-hidden"
+            className="w-screen p-0 border shadow-none overflow-hidden"
             sideOffset={8}
           >
             <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
@@ -96,7 +96,7 @@ export const Files = ({
                 {attachedFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="relative group border rounded-lg overflow-hidden bg-muted/20"
+                    className="relative group border rounded-none overflow-hidden bg-muted/20"
                   >
                     <img
                       src={`data:${file.type};base64,${file.base64}`}

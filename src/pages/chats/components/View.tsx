@@ -178,7 +178,7 @@ const View = () => {
                   {/* Avatar - Left side for bot */}
                   {!isUser && (
                     <div className="flex-shrink-0">
-                      <div className="size-7 lg:size-8 rounded-full bg-primary/10 flex items-center justify-center">
+                      <div className="size-7 lg:size-8 rounded-none bg-primary/10 flex items-center justify-center">
                         <SparklesIcon className="size-3 lg:size-4 text-primary" />
                       </div>
                     </div>
@@ -191,10 +191,10 @@ const View = () => {
                     }`}
                   >
                     <Card
-                      className={`p-3 text-xs lg:text-sm transition-all shadow-none ${
+                      className={`p-3 text-xs lg:text-sm transition-colors shadow-none ${
                         isUser
-                          ? "!bg-primary text-primary-foreground !border-primary rounded-tr-sm"
-                          : "!bg-muted/50 dark:!bg-muted/30 rounded-tl-sm"
+                          ? "!bg-primary text-primary-foreground !border-primary rounded-none"
+                          : "!bg-muted/50 dark:!bg-muted/30 rounded-none"
                       }`}
                     >
                       <Markdown>{message.content}</Markdown>
@@ -212,7 +212,7 @@ const View = () => {
                   {/* Avatar - Right side for user */}
                   {isUser && (
                     <div className="flex-shrink-0">
-                      <div className="size-7 lg:size-8 rounded-full bg-primary flex items-center justify-center">
+                      <div className="size-7 lg:size-8 rounded-none bg-primary flex items-center justify-center">
                         <UserIcon className="size-3 lg:size-4 text-primary-foreground" />
                       </div>
                     </div>
@@ -226,10 +226,10 @@ const View = () => {
       )}
 
       {/* Sticky Footer Input */}
-      <div className="absolute bottom-0 left-0 right-0 bg-background/10 backdrop-blur">
+      <div className="absolute bottom-0 left-0 right-0 bg-background/10 backdrop-blur-none">
         {completion.error && (
           <div className="px-4 pt-3 pb-0">
-            <div className="p-2 bg-destructive/10 border border-destructive/20 rounded text-sm text-destructive">
+            <div className="p-2 bg-destructive/10 border border-destructive/20 rounded-none text-sm text-destructive">
               <strong>Error:</strong> {completion.error}
             </div>
           </div>
@@ -237,7 +237,7 @@ const View = () => {
 
         <div className="relative flex items-start gap-2 p-4">
           {!localFeaturesEnabled && (
-            <div className="select-none p-5 z-100 bg-primary/5 border border-primary/20 rounded-xl absolute top-4 left-4 right-4">
+            <div className="select-none p-5 z-100 bg-primary/5 border border-primary/20 rounded-none absolute top-4 left-4 right-4">
               <div className="max-w-sm mx-auto">
                 <p className="text-sm font-medium text-center">
                   You need an active license to use this feature.
@@ -302,7 +302,7 @@ const View = () => {
                 />
                 <Button
                   size="icon"
-                  className="size-7 lg:size-9 rounded-lg lg:rounded-xl absolute right-2 bottom-2"
+                  className="size-7 lg:size-9 rounded-none lg:rounded-none absolute right-2 bottom-2"
                   title="Send message"
                   onClick={() => completion.submit()}
                   disabled={

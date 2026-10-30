@@ -104,8 +104,8 @@ export const CreateEditProvider = ({
               )}
 
               {/* Variable Instructions */}
-              <div className="bg-muted/50 p-4 rounded-lg space-y-4">
-                <div className="bg-card border p-3 rounded-lg">
+              <div className="bg-muted/50 p-4 rounded-none space-y-4">
+                <div className="bg-card border p-3 rounded-none">
                   <p className="text-sm font-medium text-primary mb-2">
                     💡 Important: You can add custom variables or directly
                     include your API keys/values
@@ -114,7 +114,7 @@ export const CreateEditProvider = ({
                     No need to enter variables separately when selecting the
                     provider - you can embed them directly in the curl command
                     (e.g., replace YOUR_API_KEY with your actual key or use{" "}
-                    <code className="bg-muted px-1 rounded text-xs">
+                    <code className="bg-muted px-1 rounded-none text-xs">
                       {"{{MODEL}}"}
                     </code>{" "}
                     for model name).
@@ -125,8 +125,8 @@ export const CreateEditProvider = ({
                   ⚠️ Required Variables for STT Providers:
                 </h4>
                 <div className="grid grid-cols-1 gap-3 text-sm">
-                  <div className="flex items-center gap-3 p-3 bg-card border rounded-lg">
-                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">
+                  <div className="flex items-center gap-3 p-3 bg-card border rounded-none">
+                    <code className="bg-muted px-2 py-1 rounded-none font-mono text-xs">
                       {"{{AUDIO}}"}
                     </code>
                     <span className="text-foreground font-medium">
@@ -141,7 +141,7 @@ export const CreateEditProvider = ({
                   <p className="text-sm text-muted-foreground">
                     <strong className="text-foreground">Quick Setup:</strong>{" "}
                     Replace{" "}
-                    <code className="bg-muted px-1 rounded text-xs">
+                    <code className="bg-muted px-1 rounded-none text-xs">
                       YOUR_API_KEY
                     </code>{" "}
                     with your actual API key directly in the curl command.
@@ -151,7 +151,7 @@ export const CreateEditProvider = ({
                       Custom Variables:
                     </strong>{" "}
                     You can add your own variables using the same{" "}
-                    <code className="bg-muted px-1 rounded text-xs">
+                    <code className="bg-muted px-1 rounded-none text-xs">
                       {"{{VARIABLE_NAME}}"}
                     </code>{" "}
                     format and they'll be available for configuration when you
@@ -159,7 +159,7 @@ export const CreateEditProvider = ({
                   </p>
                   <p className="text-xs text-muted-foreground italic">
                     💡 Tip: The{" "}
-                    <code className="bg-muted px-1 rounded text-xs">
+                    <code className="bg-muted px-1 rounded-none text-xs">
                       {"{{AUDIO}}"}
                     </code>{" "}
                     variable is essential for STT functionality - make sure it's

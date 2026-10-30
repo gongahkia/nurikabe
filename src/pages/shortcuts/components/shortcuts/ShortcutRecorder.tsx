@@ -185,7 +185,7 @@ export const ShortcutRecorder = ({
     <div className="flex flex-col gap-2 w-full">
       <div className="flex gap-2 items-center">
         <div className="flex-1">
-          <div className="px-3 py-2 bg-primary/5 border-2 border-primary/50 rounded-md font-mono text-sm text-center">
+          <div className="px-3 py-2 bg-primary/5 border-2 border-primary/50 rounded-none font-mono text-sm text-center">
             {isRecording ? (
               <span className="text-primary font-medium animate-pulse">
                 ⌨️ {displayKey}

@@ -90,7 +90,7 @@ export const Input = ({
         <PopoverContent
           align="end"
           side="bottom"
-          className="w-screen p-0 border shadow-lg overflow-hidden"
+          className="w-screen p-0 border shadow-none overflow-hidden"
           sideOffset={8}
         >
           <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
@@ -107,7 +107,7 @@ export const Input = ({
                 <p className="text-[10px]">{`Toggle ${
                   keepEngaged ? "AI response" : "conversation mode"
                 }`}</p>
-                <span className="text-[10px] text-muted-foreground/60 bg-muted/30 px-1 py-0 rounded border border-input/50">
+                <span className="text-[10px] text-muted-foreground/60 bg-muted/30 px-1 py-0 rounded-none border border-input/50">
                   {navigator.platform.toLowerCase().includes("mac")
                     ? "⌘"
                     : "Ctrl"}{" "}
@@ -156,7 +156,7 @@ export const Input = ({
           <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-7rem)]">
             <div className="p-4">
               {error && (
-                <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded text-sm text-destructive">
+                <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-none text-sm text-destructive">
                   <strong>Error:</strong> {error}
                 </div>
               )}
@@ -180,7 +180,7 @@ export const Input = ({
                       return (
                         <div
                           key={message.id}
-                          className={`p-3 rounded-lg text-sm ${
+                          className={`p-3 rounded-none text-sm ${
                             message.role === "user"
                               ? "bg-primary/10 border-l-4 border-primary"
                               : "bg-muted/50"

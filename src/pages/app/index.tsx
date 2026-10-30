@@ -7,7 +7,6 @@ import {
 } from "./components";
 import { useApp } from "@/hooks";
 import { useApp as useAppContext } from "@/contexts";
-import { SparklesIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { ErrorBoundary } from "react-error-boundary";
 import { ErrorLayout } from "@/layouts";
@@ -63,18 +62,18 @@ const App = () => {
           <div
             className={`${
               systemAudio?.capturing
-                ? "hidden w-full fade-out transition-all duration-300"
+                ? "hidden w-full fade-out transition-colors duration-300"
                 : "w-full flex flex-row gap-2 items-center"
             }`}
           >
             <Completion isHidden={isHidden} />
             <Button
-              size={"icon"}
+              size={"sm"}
               className="cursor-pointer"
               title="Open setup and chats"
               onClick={openDashboard}
             >
-              <SparklesIcon className="h-4 w-4" />
+              Settings
             </Button>
           </div>
 

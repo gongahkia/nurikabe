@@ -40,7 +40,7 @@ export const StatusIndicator = ({
         </div>
       ) : capturing ? (
         <div className="flex items-center gap-2 text-green-600 animate-pulse">
-          <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+          <div className="w-2 h-2 rounded-none bg-green-500 animate-pulse" />
           <span className="text-xs font-medium">Listening...</span>
         </div>
       ) : null}

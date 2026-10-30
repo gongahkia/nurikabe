@@ -66,7 +66,7 @@ export const CustomCursor = () => {
         transition: "opacity 0.1s ease-out",
       }}
     >
-      <MousePointer2 className="w-5 h-5 drop-shadow-2xl fill-secondary stroke-primary" />
+      <MousePointer2 className="w-5 h-5 drop-shadow-none fill-secondary stroke-primary" />
     </div>
   );
 };

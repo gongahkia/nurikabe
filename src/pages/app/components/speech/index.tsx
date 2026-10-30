@@ -191,7 +191,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
         <PopoverContent
           align="end"
           side="bottom"
-          className="select-none w-screen p-0 border shadow-lg overflow-hidden border-input/50"
+          className="select-none w-screen p-0 border shadow-none overflow-hidden border-input/50"
           sideOffset={8}
         >
           <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
@@ -275,11 +275,11 @@ export const SystemAudio = (props: useSystemAudioType) => {
               <div className="p-2 space-y-2">
                 {/* Screenshot Preview */}
                 {screenshotImage && (
-                  <div className="flex items-center gap-2 p-2 rounded-lg bg-primary/5 border border-primary/20">
+                  <div className="flex items-center gap-2 p-2 rounded-none bg-primary/5 border border-primary/20">
                     <img
                       src={`data:image/png;base64,${screenshotImage}`}
                       alt="Screenshot"
-                      className="h-12 w-20 object-cover rounded"
+                      className="h-12 w-20 object-cover rounded-none"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-[10px] font-medium">
@@ -302,7 +302,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
 
                 {/* Error Display */}
                 {error && !setupRequired && (
-                  <div className="flex items-start gap-2 p-2.5 rounded-lg bg-red-50 border border-red-200">
+                  <div className="flex items-start gap-2 p-2.5 rounded-none bg-red-50 border border-red-200">
                     <AlertCircleIcon className="w-3.5 h-3.5 text-red-500 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[10px] font-medium text-red-800">

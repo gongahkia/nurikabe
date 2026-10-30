@@ -89,21 +89,11 @@ export function ThemeProvider({
     };
   }, [theme]);
 
-  // Apply transparency globally
+  // Flat surfaces stay opaque, including installations with older transparency settings.
   useEffect(() => {
-    const root = window.document.documentElement;
-    const opacity = (100 - transparency) / 100;
-
-    // Apply opacity to CSS variables
-    root.style.setProperty("--opacity", opacity.toString());
-
-    // Apply backdrop filter when transparency is active
-    if (transparency > 0) {
-      root.style.setProperty("--backdrop-blur", "blur(12px)");
-    } else {
-      root.style.setProperty("--backdrop-blur", "none");
-    }
-  }, [transparency]);
+    document.documentElement.style.setProperty("--opacity", "1");
+    document.documentElement.style.setProperty("--backdrop-blur", "none");
+  }, []);
 
   const onSetTransparency = (transparency: number) => {
     localStorage.setItem(STORAGE_KEYS.TRANSPARENCY, transparency.toString());

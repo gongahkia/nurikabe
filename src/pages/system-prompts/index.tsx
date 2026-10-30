@@ -169,7 +169,7 @@ const SystemPrompts = () => {
     >
       {/* Error Display */}
       {error && (
-        <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3">
+        <div className="mb-4 rounded-none border border-destructive/20 bg-destructive/10 p-3">
           <p className="text-sm text-destructive">{error}</p>
         </div>
       )}
@@ -204,7 +204,7 @@ const SystemPrompts = () => {
             return (
               <Card
                 key={prompt.id}
-                className={`relative border  lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-all hover:shadow-sm ${
+                className={`relative border  lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-colors hover:shadow-none ${
                   isSelected
                     ? "!bg-primary/5 dark:!bg-primary/10 border-primary"
                     : "!bg-black/5 dark:!bg-white/5 border-transparent"
@@ -235,7 +235,7 @@ const SystemPrompts = () => {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild className="mr-6">
                       <button
-                        className="flex size-8 items-center justify-center rounded-xl transition-opacity hover:bg-accent"
+                        className="flex size-8 items-center justify-center rounded-none transition-opacity hover:bg-accent"
                         onClick={(e) => {
                           e.stopPropagation();
                         }}

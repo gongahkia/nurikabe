@@ -92,7 +92,7 @@ export const CustomProviders = ({ allSttProviders }: UseSettingsReturn) => {
       {/* Delete Confirmation Dialog */}
       {deleteConfirm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-background border rounded-lg p-6 max-w-md mx-4">
+          <div className="bg-background border rounded-none p-6 max-w-md mx-4">
             <h3 className="text-lg font-semibold mb-2">
               Delete Custom STT Provider
             </h3>
