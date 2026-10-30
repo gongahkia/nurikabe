@@ -63,7 +63,7 @@ export const Input = ({
           <div className="relative select-none">
             <PromptInput
               inputRef={inputRef}
-              placeholder="Ask me anything..."
+              placeholder="Ask me anything or @..."
               value={input}
               onValueChange={setInput}
               onKeyDown={handleKeyPress}
@@ -73,11 +73,9 @@ export const Input = ({
               rows={1}
               className={`h-9 min-h-9 field-sizing-fixed resize-none bg-background py-1 ${
                 currentConversationId && conversationHistory.length > 0
-                  ? "pr-24"
-                  : "pr-12"
+                  ? "pr-14"
+                  : "pr-2"
               }`}
-              buttonClassName={currentConversationId && conversationHistory.length > 0
-                ? "right-14" : undefined}
             />
 
             {/* Conversation thread indicator */}

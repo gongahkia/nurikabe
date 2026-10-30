@@ -83,9 +83,9 @@ const prompts = [
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('http://127.0.0.1:1420/');
-    const input = page.getByPlaceholder('Ask me anything...');
+    const input = page.getByPlaceholder('Ask me anything or @...');
     const list = page.getByRole('listbox', { name: 'System prompts', exact: true });
-    const button = page.getByRole('button', { name: 'Insert system prompt', exact: true });
+    assert.equal(await page.getByRole('button', { name: 'Insert system prompt', exact: true }).count(), 0);
     await input.fill('Explain the algorithm @code');
     await page.getByRole('option', { name: 'Code review', exact: true }).waitFor();
     assert.equal(await list.getByRole('option').count(), 1);
@@ -121,23 +121,24 @@ const prompts = [
     await list.waitFor({ state: 'hidden' });
     assert.equal(await input.inputValue(), '@missing');
 
-    await input.fill('Existing question');
-    await button.click();
+    await input.fill('Existing question @');
     await page.getByRole('option', { name: 'Concise', exact: true }).waitFor();
     await input.press('ArrowDown');
     await input.press('Tab');
     assert.equal(await input.inputValue(), prompts[1].prompt + '\n\nExisting question');
 
     await page.evaluate(() => window.promptRows.push({ id: 3, name: 'New prompt', prompt: 'Fresh instructions.' }));
-    await button.click();
+    await input.fill('@');
     await page.getByRole('option', { name: 'New prompt', exact: true }).waitFor();
     await input.press('Escape');
     await page.evaluate(() => { window.failPrompts = true; });
-    await button.click();
+    await input.fill('');
+    await input.press('@');
     await page.getByText('Couldn’t load system prompts.', { exact: true }).waitFor();
     await input.press('Escape');
     await page.evaluate(() => { window.failPrompts = false; window.promptRows = []; });
-    await button.click();
+    await input.fill('');
+    await input.press('@');
     await page.getByText('Create a prompt in Settings → System prompts.', { exact: true }).waitFor();
     await input.press('Escape');
 
@@ -160,7 +161,7 @@ const prompts = [
     assert.deepEqual(errors, []);
     fs.mkdirSync('tests/artifacts', { recursive: true });
     fs.writeFileSync('tests/artifacts/prompt-picker-results.json', JSON.stringify({
-      passed: true, typedAndClickedAt: true, keyboardAndMouse: true,
+      passed: true, typedAtOnly: true, keyboardAndMouse: true,
       preservesMultilineDraft: true, noAutoSend: true, refreshesSavedPrompts: true,
       handlesEmptyAndFailure: true, bothComposers: true, errors,
     }, null, 2));

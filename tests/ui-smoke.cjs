@@ -51,12 +51,12 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
   assert.ok(!(await page.locator('body').innerText()).includes('Get License'),route);
  }
  await page.goto('http://127.0.0.1:1420/');
- await page.getByPlaceholder('Ask me anything...').fill('Test question');
- await page.getByPlaceholder('Ask me anything...').press('Enter');
+ await page.getByPlaceholder('Ask me anything or @...').fill('Test question');
+ await page.getByPlaceholder('Ask me anything or @...').press('Enter');
  await page.getByText('Ready',{exact:true}).first().waitFor();
  assert.ok((await page.evaluate(()=>window.calls)).some(c=>c.cmd==='save_conversation_atomic'));
  await context.route('https://api.openai.com/**',r=>r.fulfill({status:401,body:'Synthetic invalid key'}));
- await page.reload();await page.getByPlaceholder('Ask me anything...').fill('Failure test');await page.getByPlaceholder('Ask me anything...').press('Enter');
+ await page.reload();await page.getByPlaceholder('Ask me anything or @...').fill('Failure test');await page.getByPlaceholder('Ask me anything or @...').press('Enter');
  await page.getByText(/API request failed \(401\)/).first().waitFor();
  assert.ok(!(await page.evaluate(()=>window.calls)).some(c=>c.cmd==='save_conversation_atomic'));
  await page.screenshot({path:'tests/artifacts/error-handling.png'});

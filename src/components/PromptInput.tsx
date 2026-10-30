@@ -7,7 +7,6 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { AtSign } from "lucide-react";
 import { getAllSystemPrompts } from "@/lib/database/system-prompt.action";
 import type { SystemPrompt } from "@/types/system-prompts";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -21,7 +20,6 @@ type Props = Omit<ComponentProps<"textarea">, "value" | "onChange" | "ref"> & {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   pickerSide?: "top" | "bottom";
   onPickerOpenChange?: (open: boolean) => void;
-  buttonClassName?: string;
 };
 
 function findMention(value: string, caret: number): Mention | null {
@@ -37,7 +35,6 @@ export function PromptInput({
   inputRef,
   pickerSide = "bottom",
   onPickerOpenChange,
-  buttonClassName,
   className,
   disabled,
   onKeyDown,
@@ -48,12 +45,11 @@ export function PromptInput({
   const anchorRef = useRef<HTMLDivElement>(null);
   const dismissed = useRef<string | null>(null);
   const [mention, setMention] = useState<Mention | null>(null);
-  const [browsing, setBrowsing] = useState(false);
   const [prompts, setPrompts] = useState<SystemPrompt[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const open = !disabled && (browsing || mention !== null);
+  const open = !disabled && mention !== null;
   const query = mention?.query.toLocaleLowerCase() ?? "";
   const matches = prompts.filter((prompt) =>
     prompt.name.toLocaleLowerCase().includes(query),
@@ -66,7 +62,6 @@ export function PromptInput({
   useEffect(() => {
     if (disabled) {
       setMention(null);
-      setBrowsing(false);
     }
   }, [disabled]);
 
@@ -109,13 +104,11 @@ export function PromptInput({
   const close = () => {
     dismissed.current = `${value}\0${inputRef.current?.selectionStart}`;
     setMention(null);
-    setBrowsing(false);
   };
 
   const updateMention = (text: string, caret: number) => {
     if (dismissed.current === `${text}\0${caret}`) return;
     setMention(findMention(text, caret));
-    setBrowsing(false);
     setActiveIndex(0);
   };
 
@@ -183,8 +176,9 @@ export function PromptInput({
             aria-activedescendant={
               open && matches[activeIndex] ? `${listId}-${activeIndex}` : undefined
             }
-            className={cn("pr-12", className)}
+            className={className}
             onChange={(event) => {
+              dismissed.current = null;
               onValueChange(event.target.value);
               updateMention(event.target.value, event.target.selectionStart);
             }}
@@ -192,37 +186,13 @@ export function PromptInput({
               const input = event.currentTarget;
               if (input.selectionStart === input.selectionEnd) {
                 updateMention(input.value, input.selectionStart);
-              } else if (!browsing) {
+              } else {
                 setMention(null);
               }
               onSelect?.(event);
             }}
             onKeyDown={handleKeyDown}
           />
-          <button
-            type="button"
-            aria-label="Insert system prompt"
-            aria-expanded={open}
-            disabled={disabled}
-            className={cn(
-              "absolute right-0 top-0 flex h-9 w-10 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-50",
-              buttonClassName,
-            )}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (open) close();
-              else {
-                dismissed.current = null;
-                setMention(null);
-                setBrowsing(true);
-                setActiveIndex(0);
-                inputRef.current?.focus();
-              }
-            }}
-          >
-            <AtSign className="size-4" />
-          </button>
         </div>
       </PopoverAnchor>
       <PopoverContent
