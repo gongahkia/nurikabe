@@ -116,13 +116,15 @@ export interface UseCompletionReturn {
   // Files popover management
   /** Whether the files attachment popover is open */
   isFilesPopoverOpen: boolean;
+  isPromptPickerOpen: boolean;
+  setIsPromptPickerOpen: Dispatch<SetStateAction<boolean>>;
   /** Function to control files popover visibility */
   setIsFilesPopoverOpen: Dispatch<SetStateAction<boolean>>;
   /** Function to remove all files and close the files popover */
   onRemoveAllFiles: () => void;
 
   /** Ref for the input element */
-  inputRef: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
   /** Function to capture a screenshot */
   captureScreenshot: () => Promise<void>;
   /** Whether a screenshot is currently loading */

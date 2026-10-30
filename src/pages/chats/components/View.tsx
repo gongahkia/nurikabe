@@ -4,7 +4,6 @@ import {
   Empty,
   Button,
   Markdown,
-  Textarea,
   ProviderSetup,
 } from "@/components";
 import { getConversationById } from "@/lib";
@@ -26,6 +25,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { PageLayout } from "@/layouts";
 import { useHistory, useChatCompletion } from "@/hooks";
 import { useApp } from "@/contexts";
+import { PromptInput } from "@/components/PromptInput";
 import {
   DeleteConfirmationDialog,
   ChatAudio,
@@ -289,13 +289,14 @@ const View = () => {
                   />
                 </div>
 
-                <Textarea
-                  ref={completion.inputRef}
+                <PromptInput
+                  inputRef={completion.inputRef}
+                  pickerSide="top"
                   placeholder="Type a message..."
                   className="pr-12 pl-2 resize-none pb-12 pt-3"
                   rows={2}
                   value={completion.input}
-                  onChange={(e) => completion.setInput(e.target.value)}
+                  onValueChange={completion.setInput}
                   onKeyDown={completion.handleKeyPress}
                   onPaste={completion.handlePaste}
                   disabled={completion.isLoading || !localFeaturesEnabled}

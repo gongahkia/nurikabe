@@ -75,9 +75,10 @@ export const useCompletion = () => {
   const [enableVAD, setEnableVAD] = useState(false);
   const [messageHistoryOpen, setMessageHistoryOpen] = useState(false);
   const [isFilesPopoverOpen, setIsFilesPopoverOpen] = useState(false);
+  const [isPromptPickerOpen, setIsPromptPickerOpen] = useState(false);
   const [isScreenshotLoading, setIsScreenshotLoading] = useState(false);
   const [keepEngaged, setKeepEngaged] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const isProcessingScreenshotRef = useRef(false);
   const screenshotConfigRef = useRef(screenshotConfiguration);
   const hasCheckedPermissionRef = useRef(false);
@@ -766,7 +767,11 @@ export const useCompletion = () => {
 
   useEffect(() => {
     resizeWindow(
-      isPopoverOpen || micOpen || messageHistoryOpen || isFilesPopoverOpen
+      isPopoverOpen ||
+        micOpen ||
+        messageHistoryOpen ||
+        isFilesPopoverOpen ||
+        isPromptPickerOpen
     );
   }, [
     isPopoverOpen,
@@ -774,6 +779,7 @@ export const useCompletion = () => {
     messageHistoryOpen,
     resizeWindow,
     isFilesPopoverOpen,
+    isPromptPickerOpen,
   ]);
 
   // Auto scroll to bottom when response updates
@@ -1040,6 +1046,8 @@ export const useCompletion = () => {
     resizeWindow,
     isFilesPopoverOpen,
     setIsFilesPopoverOpen,
+    isPromptPickerOpen,
+    setIsPromptPickerOpen,
     onRemoveAllFiles,
     inputRef,
     captureScreenshot,

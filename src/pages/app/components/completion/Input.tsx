@@ -5,13 +5,13 @@ import {
   PopoverTrigger,
   Button,
   ScrollArea,
-  Input as InputComponent,
   Markdown,
   Switch,
   CopyButton,
 } from "@/components";
 import { UseCompletionReturn } from "@/types";
 import { MessageHistory } from "./MessageHistory";
+import { PromptInput } from "@/components/PromptInput";
 import {
   ConversationImages,
   useConversationImages,
@@ -39,6 +39,8 @@ export const Input = ({
   keepEngaged,
   setKeepEngaged,
   attachedFiles,
+  isPromptPickerOpen,
+  setIsPromptPickerOpen,
 }: UseCompletionReturn & { isHidden: boolean }) => {
   const imagesByMessage = useConversationImages(
     currentConversationId,
@@ -52,26 +54,30 @@ export const Input = ({
       <Popover
         open={isPopoverOpen}
         onOpenChange={(open) => {
-          if (!open && !isLoading && !keepEngaged) {
+          if (!open && !isLoading && !keepEngaged && !isPromptPickerOpen) {
             reset();
           }
         }}
       >
         <PopoverTrigger asChild className="!border-none !bg-transparent">
           <div className="relative select-none">
-            <InputComponent
-              ref={inputRef}
+            <PromptInput
+              inputRef={inputRef}
               placeholder="Ask me anything..."
               value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onValueChange={setInput}
+              onKeyDown={handleKeyPress}
+              onPickerOpenChange={setIsPromptPickerOpen}
               onPaste={handlePaste}
               disabled={isLoading || isHidden}
-              className={`${
+              rows={1}
+              className={`h-9 min-h-9 field-sizing-fixed resize-none bg-background py-1 ${
                 currentConversationId && conversationHistory.length > 0
-                  ? "pr-14"
-                  : "pr-2"
+                  ? "pr-24"
+                  : "pr-12"
               }`}
+              buttonClassName={currentConversationId && conversationHistory.length > 0
+                ? "right-14" : undefined}
             />
 
             {/* Conversation thread indicator */}
