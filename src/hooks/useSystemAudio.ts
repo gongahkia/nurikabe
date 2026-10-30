@@ -34,7 +34,7 @@ export interface VadConfig {
 
 // OPTIMIZED VAD defaults - matches backend exactly for perfect performance
 const DEFAULT_VAD_CONFIG: VadConfig = {
-  enabled: true,
+  enabled: false,
   hop_size: 1024,
   sensitivity_rms: 0.012, // Much less sensitive - only real speech
   peak_threshold: 0.035, // Higher threshold - filters clicks/noise
@@ -44,6 +44,12 @@ const DEFAULT_VAD_CONFIG: VadConfig = {
   noise_gate_threshold: 0.003, // Stronger noise filtering
   max_recording_duration_secs: 180, // 3 minutes default
 };
+
+interface ManualAudioDraft {
+  recording_id: string;
+  audio_base64: string;
+  reason: "requested" | "limit" | "ended";
+}
 
 // Chat message interface (reusing from useCompletion)
 interface ChatMessage {
@@ -101,9 +107,88 @@ export function useSystemAudio() {
   const speechQueue = useRef(Promise.resolve());
   const queuedSpeech = useRef(0);
   const speechHandler = useRef<
-    (payload: string, epoch: number) => Promise<void>
-  >(async () => {});
+    (payload: string, epoch: number) => Promise<boolean>
+  >(async () => false);
   const [screenshotImage, setScreenshotImage] = useState<string | null>(null);
+
+  const [manualDraft, setManualDraft] = useState<ManualAudioDraft | null>(null);
+  const manualDraftRef = useRef<ManualAudioDraft | null>(null);
+  const manualSessionRef = useRef<{
+    id: string;
+    epoch: number;
+    sendRequested: boolean;
+    submitting: boolean;
+  } | null>(null);
+  const manualStartingRef = useRef(false);
+  const vadModeRef = useRef(vadConfig.enabled);
+  vadModeRef.current = vadConfig.enabled;
+
+  const enqueueAudio = useCallback(
+    (payload: string, epoch: number, complete?: (success: boolean) => void) => {
+      if (!capturingRef.current || epoch !== captureEpoch.current) return false;
+      if (queuedSpeech.current >= 4) {
+        setError(
+          "Speech processing is behind. Wait before sending this recording.",
+        );
+        return false;
+      }
+      queuedSpeech.current++;
+      speechQueue.current = speechQueue.current
+        .then(async () => {
+          const success =
+            epoch === captureEpoch.current && capturingRef.current
+              ? await speechHandler.current(payload, epoch)
+              : false;
+          complete?.(success);
+        })
+        .catch((e) => {
+          complete?.(false);
+          if (epoch === captureEpoch.current) setError(String(e));
+        })
+        .finally(() => {
+          queuedSpeech.current--;
+        });
+      return true;
+    },
+    [],
+  );
+
+  const submitManualDraft = useCallback(
+    (draft: ManualAudioDraft) => {
+      const session = manualSessionRef.current;
+      if (
+        !session ||
+        session.submitting ||
+        session.id !== draft.recording_id ||
+        session.epoch !== captureEpoch.current
+      )
+        return;
+      session.submitting = true;
+      const accepted = enqueueAudio(
+        draft.audio_base64,
+        session.epoch,
+        (success) => {
+          if (manualSessionRef.current !== session) return;
+          if (success) {
+            manualSessionRef.current = null;
+            manualDraftRef.current = null;
+            setManualDraft(null);
+          } else {
+            session.sendRequested = false;
+            session.submitting = false;
+          }
+        },
+      );
+      if (!accepted) {
+        session.sendRequested = false;
+        session.submitting = false;
+        setIsProcessing(false);
+        return;
+      }
+      setIsProcessing(true);
+    },
+    [enqueueAudio],
+  );
 
   // Context management states
   const [useSystemPrompt, setUseSystemPrompt] = useState<boolean>(true);
@@ -165,101 +250,71 @@ export function useSystemAudio() {
     }
   }, []);
 
-  // Handle continuous recording progress events AND error events
-  useEffect(() => {
-    let progressUnlisten: (() => void) | undefined;
-    let startUnlisten: (() => void) | undefined;
-    let stopUnlisten: (() => void) | undefined;
-    let errorUnlisten: (() => void) | undefined;
-    let discardedUnlisten: (() => void) | undefined;
-
-    const setupContinuousListeners = async () => {
-      try {
-        // Progress updates (every second)
-        progressUnlisten = await listen("recording-progress", (event) => {
-          const seconds = event.payload as number;
-          setRecordingProgress(seconds);
-        });
-
-        // Recording started
-        startUnlisten = await listen("continuous-recording-start", () => {
-          setRecordingProgress(0);
-          setIsRecordingInContinuousMode(true);
-        });
-
-        // Recording stopped
-        stopUnlisten = await listen("continuous-recording-stopped", () => {
-          setRecordingProgress(0);
-          setIsRecordingInContinuousMode(false);
-        });
-
-        // Audio encoding errors
-        errorUnlisten = await listen("audio-encoding-error", (event) => {
-          const errorMsg = event.payload as string;
-          console.error("Audio encoding error:", errorMsg);
-          setError(`Failed to process audio: ${errorMsg}`);
-          setIsProcessing(false);
-          setIsAIProcessing(false);
-          setIsRecordingInContinuousMode(false);
-        });
-
-        // Speech discarded (too short)
-        discardedUnlisten = await listen("speech-discarded", (event) => {
-          const reason = event.payload as string;
-          console.log("Speech discarded:", reason);
-          // Don't show error - this is expected behavior
-        });
-      } catch (err) {
-        console.error("Failed to setup continuous recording listeners:", err);
-      }
-    };
-
-    setupContinuousListeners();
-
-    return () => {
-      if (progressUnlisten) progressUnlisten();
-      if (startUnlisten) startUnlisten();
-      if (stopUnlisten) stopUnlisten();
-      if (errorUnlisten) errorUnlisten();
-      if (discardedUnlisten) discardedUnlisten();
-    };
-  }, []);
-
-  // One listener and a bounded queue keep utterances and answers in order.
   useEffect(() => {
     let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen<string>("speech-detected", (event) => {
-      if (!capturingRef.current) return;
-      if (queuedSpeech.current >= 4) {
-        setError(
-          "Speech processing is behind. Pause briefly or use the tiny Whisper model.",
-        );
-        return;
-      }
-      const epoch = captureEpoch.current;
-      queuedSpeech.current++;
-      speechQueue.current = speechQueue.current
-        .then(async () => {
-          if (epoch === captureEpoch.current && capturingRef.current)
-            await speechHandler.current(event.payload, epoch);
-        })
-        .catch((e) => setError(String(e)))
-        .finally(() => {
-          queuedSpeech.current--;
-        });
-    })
-      .then((fn) => {
-        if (disposed) fn();
-        else unlisten = fn;
-      })
-      .catch((e) => setError(String(e)));
+    const unlisteners: (() => void)[] = [];
+    const register = async <T>(name: string, handler: (payload: T) => void) => {
+      const unlisten = await listen<T>(name, (event) => {
+        if (!disposed) handler(event.payload);
+      });
+      if (disposed) unlisten();
+      else unlisteners.push(unlisten);
+    };
+    const current = (id: string) => {
+      const session = manualSessionRef.current;
+      return (
+        !!session &&
+        session.id === id &&
+        session.epoch === captureEpoch.current &&
+        capturingRef.current
+      );
+    };
+    Promise.all([
+      register<{ recording_id: string; seconds: number }>(
+        "recording-progress",
+        (p) => {
+          if (current(p.recording_id)) setRecordingProgress(p.seconds);
+        },
+      ),
+      register<string>("continuous-recording-start", (id) => {
+        if (current(id)) setIsRecordingInContinuousMode(true);
+      }),
+      register<string>("continuous-recording-stopped", (id) => {
+        if (current(id)) setIsRecordingInContinuousMode(false);
+      }),
+      register<ManualAudioDraft>("manual-audio-ready", (draft) => {
+        if (!current(draft.recording_id)) return;
+        manualDraftRef.current = draft;
+        setManualDraft(draft);
+        setIsRecordingInContinuousMode(false);
+        if (manualSessionRef.current?.sendRequested) submitManualDraft(draft);
+      }),
+      register<string>("audio-encoding-error", (message) => {
+        if (!capturingRef.current || !vadModeRef.current) return;
+        setError(`Failed to process audio: ${message}`);
+        setIsProcessing(false);
+        setIsAIProcessing(false);
+        setIsRecordingInContinuousMode(false);
+        manualSessionRef.current = null;
+      }),
+      register<{recording_id: string; message: string}>("manual-audio-error", payload => {
+        if (!current(payload.recording_id)) return;
+        setError(`Failed to process audio: ${payload.message}`);
+        setIsProcessing(false); setIsRecordingInContinuousMode(false);
+        manualSessionRef.current = null;
+      }),
+      register<string>("speech-detected", (payload) => {
+        if (vadModeRef.current) enqueueAudio(payload, captureEpoch.current);
+      }),
+    ]).catch((e) =>
+      setError(`Could not initialize audio events: ${String(e)}`),
+    );
     return () => {
       disposed = true;
-      unlisten?.();
+      unlisteners.forEach((fn) => fn());
       captureEpoch.current++;
     };
-  }, []);
+  }, [enqueueAudio, submitManualDraft]);
 
   // Context management functions
   const saveContextSettings = useCallback(
@@ -371,45 +426,69 @@ export function useSystemAudio() {
     await processWithAI(action, effectiveSystemPrompt, previousMessages);
   };
 
-  // Start continuous recording manually
   const startContinuousRecording = useCallback(async () => {
+    if (
+      vadModeRef.current ||
+      !capturingRef.current ||
+      manualStartingRef.current ||
+      manualSessionRef.current
+    )
+      return;
+    manualStartingRef.current = true;
+    const epoch = captureEpoch.current;
+    const id = crypto.randomUUID();
+    manualSessionRef.current = {
+      id,
+      epoch,
+      sendRequested: false,
+      submitting: false,
+    };
+    manualDraftRef.current = null;
+    setManualDraft(null);
+    setRecordingProgress(0);
+    setError("");
+    setIsRecordingInContinuousMode(true);
     try {
-      setRecordingProgress(0);
-      setError("");
-
-      const deviceId =
-        selectedAudioDevices.output.id !== "default"
-          ? selectedAudioDevices.output.id
-          : null;
-
-      // Start a new continuous recording session
-      await invoke<string>("start_system_audio_capture", {
-        vadConfig: vadConfig,
-        deviceId: deviceId,
+      await invoke("stop_system_audio_capture");
+      if (epoch !== captureEpoch.current || manualSessionRef.current?.id !== id) return;
+      await invoke("start_system_audio_capture", {
+        vadConfig: { ...vadConfig, enabled: false },
+        deviceId:
+          selectedAudioDevices.output.id !== "default"
+            ? selectedAudioDevices.output.id
+            : null,
+        recordingId: id,
       });
-    } catch (err) {
-      console.error("Failed to start continuous recording:", err);
-      setError(`Failed to start recording: ${err}`);
+      const session = manualSessionRef.current;
+      if (!session || session.id !== id || epoch !== captureEpoch.current) {
+        await invoke("stop_system_audio_capture");
+      } else if (session.sendRequested) {
+        await invoke("manual_stop_continuous", {recordingId: id});
+      }
+    } catch (e) {
+      if (epoch === captureEpoch.current) {
+        manualSessionRef.current = null;
+        setIsRecordingInContinuousMode(false);
+        setError(`Failed to start recording: ${String(e)}`);
+      }
+    } finally {
+      manualStartingRef.current = false;
     }
   }, [vadConfig, selectedAudioDevices.output.id]);
 
-  // Ignore current recording (stop without transcription)
   const ignoreContinuousRecording = useCallback(async () => {
+    manualSessionRef.current = null;
+    manualDraftRef.current = null;
+    setManualDraft(null);
+    setIsRecordingInContinuousMode(false);
+    setRecordingProgress(0);
+    setIsProcessing(false);
     try {
-      if (!isContinuousMode || !isRecordingInContinuousMode) return;
-
-      // Stop the capture without processing
-      await invoke<string>("stop_system_audio_capture");
-
-      // Reset states
-      setRecordingProgress(0);
-      setIsProcessing(false);
-      setIsRecordingInContinuousMode(false);
-    } catch (err) {
-      console.error("Failed to ignore recording:", err);
-      setError(`Failed to ignore recording: ${err}`);
+      await invoke("stop_system_audio_capture");
+    } catch (e) {
+      setError(`Failed to discard recording: ${String(e)}`);
     }
-  }, [isContinuousMode, isRecordingInContinuousMode]);
+  }, []);
 
   // AI Processing function
   const processWithAI = useCallback(
@@ -436,7 +515,7 @@ export function useSystemAudio() {
         const useHostedAPI = await shouldUseHostedAPI();
         if (!selectedAIProvider.provider && !useHostedAPI) {
           setError("No AI provider selected.");
-          return;
+          return false;
         }
 
         const provider = allAiProviders.find(
@@ -444,7 +523,7 @@ export function useSystemAudio() {
         );
         if (!provider && !useHostedAPI) {
           setError("AI provider config not found.");
-          return;
+          return false;
         }
 
         try {
@@ -458,14 +537,14 @@ export function useSystemAudio() {
             signal,
           })) {
             if (signal.aborted || abortControllerRef.current !== controller)
-              return;
+              return false;
             fullResponse += chunk;
             setLastAIResponse((prev) => prev + chunk);
           }
         } catch (aiError: any) {
           if (!signal.aborted)
             setError(aiError.message || "Failed to get AI response");
-          return;
+          return false;
         }
 
         if (
@@ -499,8 +578,9 @@ export function useSystemAudio() {
           };
           conversationRef.current = next;
           setConversation(next);
-          setScreenshotImage(null);
           await saveConversation(next);
+          setScreenshotImage(null);
+          return true;
         }
       } catch (err) {
         if (!signal.aborted)
@@ -509,6 +589,7 @@ export function useSystemAudio() {
         if (abortControllerRef.current === controller) setIsAIProcessing(false);
         // No auto-restart - user manually controls when to start next recording
       }
+      return false;
     },
     [selectedAIProvider, allAiProviders, screenshotImage],
   );
@@ -526,10 +607,12 @@ export function useSystemAudio() {
         selectedProvider: selectedSttProvider,
         audio: new Blob([bytes], { type: "audio/wav" }),
       });
-      if (!current() || !transcription.trim()) return;
+      if (!current()) return false;
+      if (!transcription.trim())
+        throw new Error("No speech was detected in this recording.");
       setLastTranscription(transcription);
       setError("");
-      await processWithAI(
+      return await processWithAI(
         transcription,
         (useSystemPrompt ? systemPrompt : contextContent) ||
           DEFAULT_SYSTEM_PROMPT,
@@ -543,6 +626,7 @@ export function useSystemAudio() {
         setError(e instanceof Error ? e.message : String(e));
         setIsPopoverOpen(true);
       }
+      return false;
     } finally {
       if (current()) setIsProcessing(false);
     }
@@ -607,6 +691,9 @@ export function useSystemAudio() {
   const stopCapture = useCallback(async () => {
     try {
       captureEpoch.current++;
+      manualSessionRef.current = null;
+      manualDraftRef.current = null;
+      setManualDraft(null);
       capturingRef.current = false;
       // Abort any ongoing AI requests
       if (abortControllerRef.current) {
@@ -635,26 +722,29 @@ export function useSystemAudio() {
     }
   }, []);
 
-  // Manual stop for continuous recording
   const manualStopAndSend = useCallback(async () => {
-    try {
-      if (!isContinuousMode) {
-        console.warn("Not in continuous mode");
-        return;
-      }
-
-      // Show processing state immediately
-      setIsProcessing(true);
-
-      // Trigger manual stop event
-      await invoke("manual_stop_continuous");
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      setError(`Failed to manually stop: ${errorMessage}`);
-      setIsProcessing(false); // Clear processing state on error
-      console.error("Manual stop error:", err);
+    const session = manualSessionRef.current;
+    if (
+      !session ||
+      session.sendRequested ||
+      session.epoch !== captureEpoch.current
+    )
+      return;
+    session.sendRequested = true;
+    if (manualDraftRef.current) {
+      submitManualDraft(manualDraftRef.current);
+      return;
     }
-  }, [isContinuousMode]);
+    setIsProcessing(true);
+    if (manualStartingRef.current) return;
+    try {
+      await invoke("manual_stop_continuous", { recordingId: session.id });
+    } catch (e) {
+      session.sendRequested = false;
+      setIsProcessing(false);
+      setError(`Failed to stop recording: ${String(e)}`);
+    }
+  }, [submitManualDraft]);
 
   const handleSetup = useCallback(async () => {
     try {
@@ -720,6 +810,9 @@ export function useSystemAudio() {
 
   const startNewConversation = () => {
     captureEpoch.current++;
+    manualSessionRef.current = null;
+    manualDraftRef.current = null;
+    setManualDraft(null);
     abortControllerRef.current?.abort();
     const fresh = {
       id: generateConversationId("sysaudio"),
@@ -735,28 +828,58 @@ export function useSystemAudio() {
     setError("");
     setIsAIProcessing(false);
     setIsProcessing(false);
+    if (!vadModeRef.current)
+      void invoke("stop_system_audio_capture").catch(() => {});
   };
 
-  // Update VAD configuration
-  const updateVadConfiguration = useCallback(async (config: VadConfig) => {
-    try {
+  const updateVadConfiguration = useCallback(
+    async (config: VadConfig) => {
+      const changedMode = config.enabled !== vadModeRef.current;
+      vadModeRef.current = config.enabled;
       setVadConfig(config);
       safeLocalStorage.setItem("vad_config", JSON.stringify(config));
-      await invoke("update_vad_config", { config });
-    } catch (error) {
-      console.error("Failed to update VAD config:", error);
-    }
-  }, []);
+      try {
+        if (changedMode) {
+          captureEpoch.current++;
+          abortControllerRef.current?.abort();
+          manualSessionRef.current = null;
+          manualDraftRef.current = null;
+          setManualDraft(null);
+          setIsRecordingInContinuousMode(false);
+          setIsProcessing(false);
+          setIsAIProcessing(false);
+          setIsContinuousMode(!config.enabled);
+          setRecordingProgress(0);
+          setError("");
+          const epoch = captureEpoch.current;
+          await invoke("stop_system_audio_capture");
+          await invoke("update_vad_config", { config });
+          if (
+            config.enabled &&
+            capturingRef.current &&
+            epoch === captureEpoch.current
+          ) {
+            await invoke("start_system_audio_capture", {
+              vadConfig: config,
+              deviceId:
+                selectedAudioDevices.output.id !== "default"
+                  ? selectedAudioDevices.output.id
+                  : null,
+            });
+          }
+        } else {
+          await invoke("update_vad_config", { config });
+        }
+      } catch (e) {
+        setError(`Failed to update audio mode: ${String(e)}`);
+      }
+    },
+    [selectedAudioDevices.output.id],
+  );
 
   useEffect(() => {
-    if (capturing) {
-      setIsContinuousMode(!vadConfig.enabled);
-
-      if (!vadConfig.enabled) {
-        setIsRecordingInContinuousMode(false);
-      }
-    }
-  }, [vadConfig.enabled, capturing]);
+    setIsContinuousMode(!vadConfig.enabled);
+  }, [vadConfig.enabled]);
 
   // Keyboard arrow key support for scrolling (local shortcut)
   useEffect(() => {
@@ -789,11 +912,18 @@ export function useSystemAudio() {
     const handleRecordingShortcuts = (e: KeyboardEvent) => {
       if (!isPopoverOpen || !isContinuousMode) return;
       if (isProcessing || isAIProcessing) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest(
+          "input, textarea, select, button, a, [contenteditable=true], [role=textbox], [role=combobox]",
+        )
+      )
+        return;
 
       // Enter: Start recording (when not recording) or Stop & Send (when recording)
       if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        if (!isRecordingInContinuousMode) {
+        if (!isRecordingInContinuousMode && !manualDraftRef.current) {
           startContinuousRecording();
         } else {
           manualStopAndSend();
@@ -801,7 +931,10 @@ export function useSystemAudio() {
       }
 
       // Escape: Ignore recording (when recording)
-      if (e.key === "Escape" && isRecordingInContinuousMode) {
+      if (
+        e.key === "Escape" &&
+        (isRecordingInContinuousMode || manualDraftRef.current)
+      ) {
         e.preventDefault();
         ignoreContinuousRecording();
       }
@@ -810,6 +943,7 @@ export function useSystemAudio() {
       if (
         e.key === " " &&
         !isRecordingInContinuousMode &&
+        !manualDraftRef.current &&
         !e.metaKey &&
         !e.ctrlKey &&
         !(e.target instanceof HTMLInputElement) &&
@@ -835,6 +969,7 @@ export function useSystemAudio() {
   ]);
 
   return {
+    manualDraft,
     screenshotImage,
     setScreenshotImage,
     capturing,

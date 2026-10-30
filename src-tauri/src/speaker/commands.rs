@@ -31,7 +31,7 @@ pub struct VadConfig {
 impl Default for VadConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             hop_size: 1024,
             sensitivity_rms: 0.012, // Much less sensitive - only real speech
             peak_threshold: 0.035,  // Higher threshold - filters clicks/noise
@@ -49,6 +49,7 @@ pub async fn start_system_audio_capture(
     app: AppHandle,
     vad_config: Option<VadConfig>,
     device_id: Option<String>,
+    recording_id: Option<String>,
 ) -> Result<(), String> {
     let state = app.state::<crate::AudioState>();
 
@@ -79,7 +80,9 @@ pub async fn start_system_audio_capture(
         format!("Failed to access system audio: {}", e)
     })?;
 
-    let stream = input.stream().map_err(|e| format!("Cannot start system audio: {e}"))?;
+    let stream = input
+        .stream()
+        .map_err(|e| format!("Cannot start system audio: {e}"))?;
     let sr = stream.sample_rate();
 
     // Validate sample rate
@@ -112,10 +115,20 @@ pub async fn start_system_audio_capture(
         if vad_config.enabled {
             run_vad_capture(app_clone.clone(), stream, sr, vad_config).await;
         } else {
-            run_continuous_capture(app_clone.clone(), stream, sr, vad_config).await;
+            run_continuous_capture(
+                app_clone.clone(),
+                stream,
+                sr,
+                vad_config,
+                recording_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+            )
+            .await;
         }
 
         let state = app_clone.state::<crate::AudioState>();
+        if let Ok(mut capturing) = state.is_capturing.lock() {
+            *capturing = false;
+        }
         {
             if let Ok(mut guard) = state.stream_task.lock() {
                 *guard = None;
@@ -256,107 +269,95 @@ async fn run_vad_capture(
     }
 }
 
-// Continuous capture (VAD disabled)
+// A manual recording produces a local draft. Only the frontend's explicit
+// Send action may route that draft to transcription and the AI provider.
+#[derive(Clone, Serialize)]
+struct ManualAudioReady {
+    recording_id: String,
+    audio_base64: String,
+    reason: &'static str,
+}
+struct RecordingListener {
+    app: AppHandle,
+    id: tauri::EventId,
+}
+impl Drop for RecordingListener {
+    fn drop(&mut self) {
+        self.app.unlisten(self.id);
+    }
+}
 async fn run_continuous_capture(
     app: AppHandle,
     stream: impl StreamExt<Item = f32> + Unpin,
     sr: u32,
     config: VadConfig,
+    recording_id: String,
 ) {
     let mut stream = stream;
     let max_samples = (sr as u64 * config.max_recording_duration_secs) as usize;
-
-    // Pre-allocate buffer to prevent reallocations
     let mut audio_buffer = Vec::with_capacity(max_samples);
     let start_time = Instant::now();
-    let max_duration = Duration::from_secs(config.max_recording_duration_secs);
-
-    // Atomic flag for manual stop
+    let deadline =
+        tokio::time::Instant::now() + Duration::from_secs(config.max_recording_duration_secs);
     let stop_flag = Arc::new(AtomicBool::new(false));
-    let stop_flag_for_listener = stop_flag.clone();
-
-    // Listen for manual stop event
-    let stop_listener = app.listen("manual-stop-continuous", move |_| {
-        stop_flag_for_listener.store(true, Ordering::Release);
+    let requested_stop = stop_flag.clone();
+    let expected_id = recording_id.clone();
+    let listener_id = app.listen("manual-stop-continuous", move |event| {
+        if serde_json::from_str::<String>(event.payload())
+            .ok()
+            .as_ref()
+            == Some(&expected_id)
+        {
+            requested_stop.store(true, Ordering::Release);
+        }
     });
+    let _listener = RecordingListener {
+        app: app.clone(),
+        id: listener_id,
+    };
+    let _ = app.emit("continuous-recording-start", &recording_id);
 
-    // Emit recording started
-    let _ = app.emit(
-        "continuous-recording-start",
-        config.max_recording_duration_secs,
-    );
-
-    // Accumulate audio - check stop flag on EVERY sample for immediate response
-    loop {
-        // Check stop flag FIRST on every iteration for immediate stopping
+    let reason = loop {
         if stop_flag.load(Ordering::Acquire) {
-            break;
+            break "requested";
         }
-
         tokio::select! {
-            sample_opt = stream.next() => {
-                match sample_opt {
-                    Some(sample) => {
-                        if stop_flag.load(Ordering::Acquire) {
-                            break;
-                        }
-
-                        audio_buffer.push(sample);
-
-                        let elapsed = start_time.elapsed();
-
-                        // Emit progress every second
-                        if audio_buffer.len() % (sr as usize) == 0 {
-                            let _ = app.emit("recording-progress", elapsed.as_secs());
-                        }
-
-                        // Check size limit (safety)
-                        if audio_buffer.len() >= max_samples {
-                            break;
-                        }
-
-                        // Check time limit
-                        if elapsed >= max_duration {
-                            break;
-                        }
-                    },
-                    None => {
-                        warn!("Audio stream ended unexpectedly");
-                        break;
+            sample = stream.next() => match sample {
+                Some(sample) => {
+                    audio_buffer.push(sample);
+                    if audio_buffer.len() % sr as usize == 0 {
+                        let _ = app.emit("recording-progress", serde_json::json!({"recording_id": recording_id, "seconds": start_time.elapsed().as_secs()}));
                     }
+                    if audio_buffer.len() >= max_samples { break "limit"; }
                 }
-            }
-            _ = tokio::time::sleep(tokio::time::Duration::from_millis(10)) => {
-            }
+                None => break "ended",
+            },
+            _ = tokio::time::sleep_until(deadline) => break "limit",
+            _ = tokio::time::sleep(Duration::from_millis(10)) => {},
+        }
+    };
+    let _ = app.emit("continuous-recording-stopped", &recording_id);
+    if audio_buffer.is_empty() {
+        let _ = app.emit("manual-audio-error", serde_json::json!({"recording_id": recording_id, "message": "No audio recorded"}));
+        return;
+    }
+    let cleaned = apply_noise_gate(&audio_buffer, config.noise_gate_threshold);
+    let cleaned = normalize_audio_level(&cleaned, 0.1);
+    match samples_to_wav_b64(sr, &cleaned) {
+        Ok(audio_base64) => {
+            let _ = app.emit(
+                "manual-audio-ready",
+                ManualAudioReady {
+                    recording_id,
+                    audio_base64,
+                    reason,
+                },
+            );
+        }
+        Err(error) => {
+            let _ = app.emit("manual-audio-error", serde_json::json!({"recording_id": recording_id, "message": error}));
         }
     }
-
-    // Clean up event listener (CRITICAL)
-    app.unlisten(stop_listener);
-
-    // Process and emit audio
-    if !audio_buffer.is_empty() {
-        // let duration = start_time.elapsed().as_secs_f32();
-
-        // Apply noise gate
-        let cleaned_audio = apply_noise_gate(&audio_buffer, config.noise_gate_threshold);
-        let cleaned_audio = normalize_audio_level(&cleaned_audio, 0.1);
-
-        match samples_to_wav_b64(sr, &cleaned_audio) {
-            Ok(b64) => {
-                let _ = app.emit("speech-detected", b64);
-            }
-            Err(e) => {
-                error!("Failed to encode continuous audio: {}", e);
-                let _ = app.emit("audio-encoding-error", e);
-            }
-        }
-    } else {
-        warn!("No audio captured in continuous mode");
-        let _ = app.emit("audio-encoding-error", "No audio recorded");
-    }
-
-    let _ = app.emit("continuous-recording-stopped", ());
 }
 
 // Apply noise gate
@@ -493,8 +494,9 @@ pub async fn stop_system_audio_capture(app: AppHandle) -> Result<(), String> {
 
 /// Manual stop for continuous recording
 #[tauri::command]
-pub async fn manual_stop_continuous(app: AppHandle) -> Result<(), String> {
-    let _ = app.emit("manual-stop-continuous", ());
+pub async fn manual_stop_continuous(app: AppHandle, recording_id: String) -> Result<(), String> {
+    app.emit("manual-stop-continuous", recording_id)
+        .map_err(|e| e.to_string())?;
 
     tokio::time::sleep(tokio::time::Duration::from_millis(20)).await;
 
@@ -603,7 +605,9 @@ pub fn get_audio_sample_rate(_app: AppHandle) -> Result<u32, String> {
         format!("Failed to access system audio: {}", e)
     })?;
 
-    let stream = input.stream().map_err(|e| format!("Cannot start system audio: {e}"))?;
+    let stream = input
+        .stream()
+        .map_err(|e| format!("Cannot start system audio: {e}"))?;
     let sr = stream.sample_rate();
 
     Ok(sr)

@@ -62,6 +62,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  await context.route('https://api.openai.com/**',r=>r.fulfill({status:200,contentType:'text/event-stream',body:'data: {"choices":[{"delta":{"content":"Speech answer"}}]}\n\ndata: [DONE]\n\n'}));
  await page.reload();
  await page.getByTitle('Start system audio capture',{exact:true}).click();
+ await page.getByRole('button',{name:'Auto reply',exact:false}).click();
  const wav=fs.readFileSync('tests/fixtures/speech.wav').toString('base64');
  await page.evaluate(wav=>{window.emitTest('speech-detected',wav);window.emitTest('speech-detected',wav);},wav);
  await page.waitForFunction(()=>window.calls.filter(c=>c.cmd==='save_conversation_atomic').length===2);

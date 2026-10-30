@@ -16,6 +16,9 @@ const App = () => {
   const { isHidden, systemAudio } = useApp();
   const { customizable } = useAppContext();
   const platform = getPlatform();
+  const listening =
+    systemAudio.capturing &&
+    (systemAudio.vadConfig.enabled || systemAudio.isRecordingInContinuousMode);
 
   const openDashboard = async () => {
     try {
@@ -45,7 +48,7 @@ const App = () => {
           {systemAudio?.capturing ? (
             <div className="flex flex-row items-center gap-2 justify-between w-full">
               <div className="flex flex-1 items-center gap-2">
-                <AudioVisualizer isRecording={systemAudio?.capturing} />
+                <AudioVisualizer isRecording={listening} />
               </div>
               <div className="flex !w-fit items-center gap-2">
                 <StatusIndicator
@@ -53,7 +56,7 @@ const App = () => {
                   error={systemAudio.error}
                   isProcessing={systemAudio.isProcessing}
                   isAIProcessing={systemAudio.isAIProcessing}
-                  capturing={systemAudio.capturing}
+                  capturing={listening}
                 />
               </div>
             </div>

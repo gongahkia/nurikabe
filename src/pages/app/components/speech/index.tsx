@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 export const SystemAudio = (props: useSystemAudioType) => {
   const {
     capturing,
+    manualDraft,
     isProcessing,
     isAIProcessing,
     lastTranscription,
@@ -180,7 +181,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
           onClick={handleToggleCapture}
           className={cn(
             capturing && "bg-green-50 hover:bg-green-100",
-            error && "bg-red-100 hover:bg-red-200"
+            error && "bg-red-100 hover:bg-red-200",
           )}
         >
           {getButtonIcon()}
@@ -206,7 +207,8 @@ export const SystemAudio = (props: useSystemAudioType) => {
                     disabled={
                       isRecordingInContinuousMode ||
                       isProcessing ||
-                      isAIProcessing
+                      isAIProcessing ||
+                      !!manualDraft
                     }
                   />
                 )}
@@ -222,10 +224,12 @@ export const SystemAudio = (props: useSystemAudioType) => {
                       size="sm"
                       variant={screenshotImage ? "default" : "outline"}
                       onClick={handleCaptureScreenshot}
-                      disabled={isCapturingScreenshot}
+                      disabled={
+                        isCapturingScreenshot || isProcessing || isAIProcessing
+                      }
                       className={cn(
                         "h-6 text-[10px] gap-1 px-2",
-                        screenshotImage && "bg-primary text-primary-foreground"
+                        screenshotImage && "bg-primary text-primary-foreground",
                       )}
                       title="Capture screenshot to include with transcription"
                     >
@@ -294,6 +298,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
                       variant="ghost"
                       className="h-5 w-5"
                       onClick={handleRemoveScreenshot}
+                      disabled={isProcessing || isAIProcessing}
                     >
                       <XIcon className="h-3 w-3" />
                     </Button>
@@ -329,6 +334,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
                     <RecordingPanel
                       isVadMode={isVadMode}
                       isRecording={isRecordingInContinuousMode}
+                      draftReason={manualDraft?.reason}
                       isProcessing={isProcessing}
                       isAIProcessing={isAIProcessing}
                       recordingProgress={recordingProgress}

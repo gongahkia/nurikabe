@@ -4,6 +4,7 @@ import { MicIcon, StopCircleIcon, XIcon, Loader2 } from "lucide-react";
 interface RecordingPanelProps {
   isVadMode: boolean;
   isRecording: boolean;
+  draftReason?: "requested" | "limit" | "ended";
   isProcessing: boolean;
   isAIProcessing: boolean;
   recordingProgress: number;
@@ -16,6 +17,7 @@ interface RecordingPanelProps {
 export const RecordingPanel = ({
   isVadMode,
   isRecording,
+  draftReason,
   isProcessing,
   isAIProcessing,
   recordingProgress,
@@ -24,6 +26,7 @@ export const RecordingPanel = ({
   onStopAndSend,
   onIgnore,
 }: RecordingPanelProps) => {
+  const hasDraft = !!draftReason;
   const isWorking = isProcessing || isAIProcessing;
 
   return (
@@ -45,7 +48,7 @@ export const RecordingPanel = ({
           {!isWorking && (
             <>
               <div className="flex gap-2">
-                {!isRecording ? (
+                {!isRecording && !hasDraft ? (
                   <Button
                     onClick={onStartRecording}
                     className="flex-1 gap-1.5"
@@ -71,12 +74,21 @@ export const RecordingPanel = ({
                       className="flex-1 gap-1"
                     >
                       <StopCircleIcon className="w-3 h-3" />
-                      Stop & Send
+                      {hasDraft ? "Send recording" : "Stop & Send"}
                     </Button>
                   </>
                 )}
               </div>
 
+              <p className="text-xs text-muted-foreground" role="status">
+                {hasDraft
+                  ? draftReason === "limit"
+                    ? "Recording limit reached. Nothing has been sent; send or discard this recording."
+                    : "Recording ready. Send when you want an answer."
+                  : isRecording
+                    ? "Recording the whole question. Waiting for you to send."
+                    : "Record first, then send the whole question once."}
+              </p>
               {/* Progress bar when recording */}
               {isRecording && (
                 <div className="space-y-1">
@@ -100,7 +112,7 @@ export const RecordingPanel = ({
 
               {/* Keyboard hints - bottom right */}
               <div className="flex justify-end gap-3 text-[8px] text-muted-foreground/60">
-                {!isRecording ? (
+                {!isRecording && !hasDraft ? (
                   <span>
                     <kbd className="px-1 py-0.5 rounded-none bg-muted font-mono">
                       Space
