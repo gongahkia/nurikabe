@@ -108,8 +108,15 @@ export function PromptInput({
 
   const updateMention = (text: string, caret: number) => {
     if (dismissed.current === `${text}\0${caret}`) return;
-    setMention(findMention(text, caret));
-    setActiveIndex(0);
+    const next = findMention(text, caret);
+    if (
+      next?.start !== mention?.start ||
+      next?.end !== mention?.end ||
+      next?.query !== mention?.query
+    ) {
+      setActiveIndex(0);
+    }
+    setMention(next);
   };
 
   const choose = (prompt: SystemPrompt) => {
