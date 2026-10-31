@@ -1,0 +1,7 @@
+# Intel macOS: last PyTorch release with x86_64 wheels.
+numpy==1.26.4
+torch==2.2.2
+openai-whisper==20240930
+numba==0.59.1
+llvmlite==0.42.0
+tiktoken==0.8.0
