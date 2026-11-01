@@ -56,7 +56,15 @@ const prompts = [
             return [];
           }
           if (cmd === 'save_conversation_atomic') { window.savedConversation = args.conversation; return null; }
-          if (cmd === 'plugin:sql|execute') return { rowsAffected: 1, lastInsertId: 1 };
+          if (cmd === 'plugin:sql|execute') {
+            if (args.query.includes('SELECT ?, ? WHERE NOT EXISTS')) {
+              const [name, prompt] = args.values;
+              if (!window.promptRows.some((row) => row.name.toLowerCase() === name.toLowerCase() || row.prompt.trim() === prompt)) {
+                window.promptRows.push({ id: Math.max(0, ...window.promptRows.map((row) => row.id)) + 1, name, prompt });
+              }
+            }
+            return [1, 1];
+          }
           if (cmd === 'check_system_audio_access') return true;
           if (cmd === 'get_capture_status') return false;
           if (cmd === 'get_input_devices' || cmd === 'get_output_devices') return [];
@@ -105,6 +113,10 @@ const prompts = [
     assert.equal(requests.length, 1);
     assert.ok(JSON.stringify(requests[0]).includes('Explain the algorithm efficiently'));
     assert.ok(JSON.stringify(requests[0]).includes('Use TypeScript.\\nExplain tradeoffs.'));
+    await page.getByRole('button', { name: 'View Current Conversation', exact: true }).click();
+    await page.getByText('fixture-model', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
+    await page.keyboard.press('Escape');
 
     // Clicking an option while the response panel is open must preserve the draft.
     await input.fill('Follow up @co');
@@ -123,12 +135,14 @@ const prompts = [
     assert.equal(await input.inputValue(), '@missing');
 
     await input.fill('Existing question @');
+    await page.getByRole('option', { name: 'Pair Programming', exact: true }).waitFor();
+    await page.getByRole('option', { name: 'Technical Discussion', exact: true }).waitFor();
     await page.getByRole('option', { name: 'Concise', exact: true }).waitFor();
     await input.press('ArrowDown');
     await input.press('Tab');
     assert.equal(await input.inputValue(), prompts[1].prompt + '\n\nExisting question');
 
-    await page.evaluate(() => window.promptRows.push({ id: 3, name: 'New prompt', prompt: 'Fresh instructions.' }));
+    await page.evaluate(() => window.promptRows.push({ id: 99, name: 'New prompt', prompt: 'Fresh instructions.' }));
     await input.fill('@');
     await page.getByRole('option', { name: 'New prompt', exact: true }).waitFor();
     await input.press('Escape');
@@ -186,6 +200,9 @@ const prompts = [
     assert.ok(JSON.stringify(scoped).includes('Use TypeScript.'));
     const followUp = await send('Continue the same conversation');
     assert.ok(JSON.stringify(followUp).includes('Use TypeScript.'), 'An intentional @ insert remains in the same chat history');
+    await chat.press('Meta+k');
+    await page.getByText('fixture-model', { exact: true }).first().waitFor();
+    await chat.press('Meta+k');
 
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('newConversation')));
     const fresh = await send('A separate new conversation');

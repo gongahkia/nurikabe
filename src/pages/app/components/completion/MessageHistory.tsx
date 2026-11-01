@@ -8,6 +8,7 @@ import {
   Markdown,
 } from "@/components";
 import { ChatMessage } from "@/types/completion";
+import { useApp } from "@/contexts";
 import {
   ConversationImages,
   type ConversationImageMap,
@@ -29,6 +30,8 @@ export const MessageHistory = ({
   setMessageHistoryOpen,
   imagesByMessage = {},
 }: MessageHistoryProps) => {
+  const { selectedAIProvider } = useApp();
+  const modelId = selectedAIProvider.variables.model?.trim() || "AI";
   return (
     <Popover open={messageHistoryOpen} onOpenChange={setMessageHistoryOpen}>
       <PopoverTrigger asChild>
@@ -101,8 +104,8 @@ export const MessageHistory = ({
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="text-xs font-medium text-muted-foreground uppercase">
-                      {message.role === "user" ? "You" : "AI"}
+                    <span className={`text-xs font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}>
+                      {message.role === "user" ? "You" : modelId}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {new Date(message.timestamp).toLocaleTimeString([], {

@@ -2,6 +2,7 @@ import { AttachedFile, ChatConversation } from "@/types";
 import { Markdown, Switch, CopyButton } from "@/components";
 import { BotIcon, HeadphonesIcon, Loader2, SparklesIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useApp } from "@/contexts";
 import {
   ConversationImages,
   type ConversationImageMap,
@@ -28,6 +29,8 @@ export const ResultsSection = ({
   screenshotFiles,
   imagesByMessage,
 }: Props) => {
+  const { selectedAIProvider } = useApp();
+  const modelId = selectedAIProvider.variables.model?.trim() || "AI";
   const latestUserMessage = [...conversation.messages]
     .reverse()
     .find((message) => message.role === "user");
@@ -105,8 +108,8 @@ export const ResultsSection = ({
             <div className="rounded-none bg-background/50 p-2.5">
               <div className="flex items-center gap-1.5 mb-1">
                 <BotIcon className="h-3 w-3 text-muted-foreground" />
-                <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-wide">
-                  AI
+                <span className="text-[9px] font-medium text-muted-foreground tracking-wide">
+                  {modelId}
                 </span>
               </div>
               {isAIProcessing && !lastAIResponse ? (
@@ -167,8 +170,8 @@ export const ResultsSection = ({
                           : "bg-background/50"
                       )}
                     >
-                      <span className="text-[8px] font-medium text-muted-foreground uppercase">
-                        {message.role === "user" ? "System" : "AI"}
+                      <span className={`text-[8px] font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}>
+                        {message.role === "user" ? "System" : modelId}
                       </span>
                       <div className="text-muted-foreground leading-relaxed mt-0.5">
                         <Markdown>{message.content}</Markdown>

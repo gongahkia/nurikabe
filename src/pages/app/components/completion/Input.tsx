@@ -10,6 +10,7 @@ import {
   CopyButton,
 } from "@/components";
 import { UseCompletionReturn } from "@/types";
+import { useApp } from "@/contexts";
 import { MessageHistory } from "./MessageHistory";
 import { PromptInput } from "@/components/PromptInput";
 import {
@@ -42,6 +43,8 @@ export const Input = ({
   isPromptPickerOpen,
   setIsPromptPickerOpen,
 }: UseCompletionReturn & { isHidden: boolean }) => {
+  const { selectedAIProvider } = useApp();
+  const modelId = selectedAIProvider.variables.model?.trim() || "AI";
   const imagesByMessage = useConversationImages(
     currentConversationId,
     conversationHistory,
@@ -207,8 +210,8 @@ export const Input = ({
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-2">
-                            <span className="text-xs font-medium text-muted-foreground uppercase">
-                              {message.role === "user" ? "You" : "AI"}
+                            <span className={`text-xs font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}>
+                              {message.role === "user" ? "You" : modelId}
                             </span>
                             <span className="text-xs text-muted-foreground">
                               {new Date(message.timestamp).toLocaleTimeString(

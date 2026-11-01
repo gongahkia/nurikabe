@@ -71,6 +71,9 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  assert.equal(requests.length,1,'Double clicking sends one request');
  assert.ok(JSON.stringify(requests[0]).includes('Speech 2'));
  assert.ok(JSON.stringify(requests[0]).includes('data:image/png;base64,'),'Screenshot joins the audio transcript');
+ await page.getByRole('switch').click();
+ await page.getByText('fixture',{exact:true}).first().waitFor();
+ assert.equal(await page.getByText('fixture',{exact:true}).first().evaluate(el=>getComputedStyle(el).textTransform),'none');
  // Normal Stop & Send works even while the native capture is still starting.
  await page.evaluate(()=>window.delayCaptureStart=200);
  await page.getByRole('button',{name:'Start Recording',exact:true}).click();

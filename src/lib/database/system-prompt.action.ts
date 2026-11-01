@@ -1,9 +1,39 @@
 import { getDatabase } from "./config";
+import { DEFAULT_SYSTEM_PROMPTS } from "@/config/default-system-prompts";
+import { safeLocalStorage } from "@/lib/storage/helper";
 import type {
   SystemPrompt,
   SystemPromptInput,
   UpdateSystemPromptInput,
 } from "@/types";
+
+const DEFAULTS_IMPORTED_KEY = "huh_default_system_prompts_v1";
+let importingDefaults: Promise<void> | null = null;
+
+async function ensureDefaultPrompts(): Promise<void> {
+  if (safeLocalStorage.getItem(DEFAULTS_IMPORTED_KEY) === "true") return;
+  if (!importingDefaults) {
+    importingDefaults = (async () => {
+      const db = await getDatabase();
+      for (const { name, prompt } of DEFAULT_SYSTEM_PROMPTS) {
+        await db.execute(
+          `INSERT INTO system_prompts (name, prompt)
+           SELECT ?, ? WHERE NOT EXISTS (
+             SELECT 1 FROM system_prompts
+             WHERE lower(trim(replace(name, '-', ' '))) = lower(?)
+                OR trim(prompt) = ?
+           )`,
+          [name, prompt, name, prompt],
+        );
+      }
+      safeLocalStorage.setItem(DEFAULTS_IMPORTED_KEY, "true");
+    })().catch((error) => {
+      importingDefaults = null;
+      throw error;
+    });
+  }
+  await importingDefaults;
+}
 
 /**
  * Create a new system prompt
@@ -47,6 +77,7 @@ export async function createSystemPrompt(
  * Get all system prompts
  */
 export async function getAllSystemPrompts(): Promise<SystemPrompt[]> {
+  await ensureDefaultPrompts();
   const db = await getDatabase();
   return await db.select<SystemPrompt[]>(
     "SELECT * FROM system_prompts ORDER BY created_at DESC"
