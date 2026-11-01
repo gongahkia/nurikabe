@@ -113,10 +113,6 @@ const prompts = [
     assert.equal(requests.length, 1);
     assert.ok(JSON.stringify(requests[0]).includes('Explain the algorithm efficiently'));
     assert.ok(JSON.stringify(requests[0]).includes('Use TypeScript.\\nExplain tradeoffs.'));
-    await page.getByRole('button', { name: 'View Current Conversation', exact: true }).click();
-    await page.getByText('fixture-model', { exact: true }).first().waitFor();
-    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
-    await page.keyboard.press('Escape');
 
     // Clicking an option while the response panel is open must preserve the draft.
     await input.fill('Follow up @co');
@@ -208,6 +204,9 @@ const prompts = [
     const fresh = await send('A separate new conversation');
     assert.ok(!JSON.stringify(fresh).includes('Use TypeScript.'), 'A new conversation does not inherit an @ insert');
     assert.ok(requests.every((request) => !JSON.stringify(request).includes('Base instruction')), 'Legacy global selection is ignored in both composers');
+    await page.getByRole('button', { name: 'View Current Conversation', exact: true }).click();
+    await page.getByText('fixture-model', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
     assert.deepEqual(errors, []);
     fs.mkdirSync('tests/artifacts', { recursive: true });
     fs.writeFileSync('tests/artifacts/prompt-picker-results.json', JSON.stringify({
