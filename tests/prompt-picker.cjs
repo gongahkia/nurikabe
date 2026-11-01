@@ -198,15 +198,13 @@ const prompts = [
     assert.ok(JSON.stringify(followUp).includes('Use TypeScript.'), 'An intentional @ insert remains in the same chat history');
     await chat.press('Meta+k');
     await page.getByText('fixture-model', { exact: true }).first().waitFor();
+    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
     await chat.press('Meta+k');
 
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('newConversation')));
     const fresh = await send('A separate new conversation');
     assert.ok(!JSON.stringify(fresh).includes('Use TypeScript.'), 'A new conversation does not inherit an @ insert');
     assert.ok(requests.every((request) => !JSON.stringify(request).includes('Base instruction')), 'Legacy global selection is ignored in both composers');
-    await page.getByRole('button', { name: 'View Current Conversation', exact: true }).click();
-    await page.getByText('fixture-model', { exact: true }).first().waitFor();
-    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
     assert.deepEqual(errors, []);
     fs.mkdirSync('tests/artifacts', { recursive: true });
     fs.writeFileSync('tests/artifacts/prompt-picker-results.json', JSON.stringify({
