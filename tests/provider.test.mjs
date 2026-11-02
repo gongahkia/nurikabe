@@ -41,3 +41,22 @@ test('cancel stops an in-flight response',async()=>{
 test('empty and malformed streams fail clearly',async()=>{
  for (const data of ['data: [DONE]\n\n','data: {bad}\n\n']) await request((req,res)=>{res.writeHead(200);res.end(data);},async stream=>{await assert.rejects(()=>collect(stream()),/empty|malformed/);});
 });
+
+test('expands trusted configuration without interpreting message or history placeholders', async () => {
+ const server=createServer(async(req,res)=>{
+  let raw='';for await(const part of req) raw+=part;
+  const body=JSON.parse(raw);
+  assert.equal(req.headers.authorization,'Bearer synthetic-$&-{{MODEL}}');
+  assert.equal(body.model,'fixture');
+  assert.equal(body.messages[0].content,'Old {{API_KEY}} and $&');
+  assert.equal(body.messages[1].content,'Literal {{API_KEY}} {{MODEL}} {{SYSTEM_PROMPT}} $& $$');
+  assert.ok(!raw.includes('synthetic-'));
+  res.writeHead(200);res.end(line('safe'));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const url=`http://127.0.0.1:${server.address().port}`;
+ const provider={id:'test',curl:`curl ${url} -H 'Authorization: Bearer {{API_KEY}}' -d '{"model":"{{MODEL}}","messages":[{"role":"user","content":"{{TEXT}}"}]}'`,responseContentPath:'choices[0].message.content',streaming:true};
+ try {
+  assert.equal(await collect(fetchAIResponse({provider,selectedProvider:{provider:'test',variables:{model:'fixture',api_key:'synthetic-$&-{{MODEL}}'}},history:[{role:'user',content:'Old {{API_KEY}} and $&'}],userMessage:'Literal {{API_KEY}} {{MODEL}} {{SYSTEM_PROMPT}} $& $$'})),'safe');
+ } finally {server.closeAllConnections();await new Promise(r=>server.close(r));}
+});

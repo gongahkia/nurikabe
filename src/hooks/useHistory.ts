@@ -61,7 +61,7 @@ export function useHistory(): UseHistoryReturn {
   const refreshConversations = useCallback(async () => {
     try {
       setIsLoading(true);
-      const loadedConversations = await getAllConversations();
+      const loadedConversations = await getAllConversations(false);
       setConversations(loadedConversations);
     } catch (error) {
       console.error("Failed to load conversations:", error);

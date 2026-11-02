@@ -34,7 +34,7 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 
 export function extractVariables(
   curl: string,
-  includeAll = false
+  includeAll = false,
 ): { key: string; value: string }[] {
   if (typeof curl !== "string") {
     return [];
@@ -58,7 +58,7 @@ export function extractVariables(
     : ["SYSTEM_PROMPT", "TEXT", "IMAGE", "AUDIO"];
 
   const filteredVariables = uniqueVariables?.filter(
-    (variable) => !doNotInclude?.includes(variable)
+    (variable) => !doNotInclude?.includes(variable),
   );
 
   return filteredVariables.map((variable) => ({
@@ -77,21 +77,20 @@ export function extractVariables(
 export function processUserMessageTemplate(
   template: any,
   userMessage: string,
-  imagesBase64: string[] = []
+  imagesBase64: string[] = [],
 ): any {
   const escapeForJson = (value: string) =>
     JSON.stringify(value ?? "").slice(1, -1);
 
-  const templateStr = JSON.stringify(template).replace(
-    /\{\{TEXT\}\}/g,
-    escapeForJson(userMessage)
+  const templateStr = JSON.stringify(template).replace(/\{\{TEXT\}\}/g, () =>
+    escapeForJson(userMessage),
   );
   const result = JSON.parse(templateStr);
 
   const imageReplacer = (node: any): any => {
     if (Array.isArray(node)) {
       const imageTemplateIndex = node.findIndex((item) =>
-        JSON.stringify(item).includes("{{IMAGE}}")
+        JSON.stringify(item).includes("{{IMAGE}}"),
       );
 
       if (imageTemplateIndex > -1) {
@@ -99,10 +98,19 @@ export function processUserMessageTemplate(
         const imageParts =
           imagesBase64.length > 0
             ? imagesBase64.map((img) => {
-                const partStr = JSON.stringify(imageTemplate).replace(
-                  /\{\{IMAGE\}\}/g,
-                  img
-                );
+                const dataUrl = /^data:(image\/[^;]+);base64,(.*)$/s.exec(img);
+                const mime = dataUrl?.[1] || "image/png";
+                const data = dataUrl?.[2] || img;
+                const partStr = JSON.stringify(imageTemplate)
+                  .replace(
+                    /data:image\/[^;]+;base64,\{\{IMAGE\}\}/g,
+                    () => `data:${mime};base64,${data}`,
+                  )
+                  .replace(/\{\{IMAGE\}\}/g, () => data)
+                  .replace(
+                    /"media_type":"image\/[^"]+"/g,
+                    () => `"media_type":"${mime}"`,
+                  );
                 return JSON.parse(partStr);
               })
             : [];
@@ -140,14 +148,17 @@ export function buildDynamicMessages(
   messagesTemplate: any[],
   history: Message[],
   userMessage: string,
-  imagesBase64: string[] = []
+  imagesBase64: string[] = [],
 ): any[] {
   const userMessageTemplateIndex = messagesTemplate.findIndex((m) =>
-    JSON.stringify(m).includes("{{TEXT}}")
+    JSON.stringify(m).includes("{{TEXT}}"),
   );
 
   if (userMessageTemplateIndex === -1) {
-    return [...history, { role: "user", content: userMessage }]; // Fallback
+    return [
+      ...history.map(({ role, content }) => ({ role, content })),
+      { role: "user", content: userMessage },
+    ]; // Fallback
   }
 
   const prefixMessages = messagesTemplate.slice(0, userMessageTemplateIndex);
@@ -157,10 +168,40 @@ export function buildDynamicMessages(
   const newUserMessage = processUserMessageTemplate(
     userMessageTemplate,
     userMessage,
-    imagesBase64
+    imagesBase64,
   );
 
-  return [...prefixMessages, ...history, newUserMessage, ...suffixMessages];
+  // Reuse the provider's own image schema for persisted attachments. Bound each
+  // request to six images, preferring current attachments and recent history.
+  let remaining = Math.max(0, 6 - imagesBase64.length);
+  const historicalImages = new Map<number, string[]>();
+  for (let i = history.length - 1; i >= 0 && remaining; i--) {
+    const files =
+      history[i].attachedFiles?.filter((file) =>
+        file.type.startsWith("image/"),
+      ) ?? [];
+    const selected = files
+      .slice(-remaining)
+      .map((file) => `data:${file.type};base64,${file.base64}`);
+    historicalImages.set(i, selected);
+    remaining -= selected.length;
+  }
+  const historicalMessages = history.map((message, index) => {
+    const images = historicalImages.get(index) ?? [];
+    return message.role === "user" && typeof message.content === "string"
+      ? processUserMessageTemplate(
+          { ...userMessageTemplate, role: "user" },
+          message.content,
+          images,
+        )
+      : { role: message.role, content: message.content };
+  });
+  return [
+    ...prefixMessages,
+    ...historicalMessages,
+    newUserMessage,
+    ...suffixMessages,
+  ];
 }
 
 /**
@@ -171,13 +212,14 @@ export function buildDynamicMessages(
  */
 export function deepVariableReplacer(
   node: any,
-  variables: Record<string, string>
+  variables: Record<string, string>,
 ): any {
   if (typeof node === "string") {
     let result = node;
-    for (const [key, value] of Object.entries(variables)) {
-      result = result.replace(new RegExp(`\\{\\{${key}\\}\\}`, "g"), value);
-    }
+    result = result.replace(
+      /\{\{([A-Z_]+)\}\}/g,
+      (match, key) => variables[key] ?? match,
+    );
     return result;
   }
   if (Array.isArray(node)) {
@@ -202,7 +244,7 @@ export function deepVariableReplacer(
  */
 export function getStreamingContent(
   chunk: any,
-  defaultPath: string
+  defaultPath: string,
 ): string | null {
   // A set of possible paths to check for streaming content.
   // Using a Set automatically handles duplicates.

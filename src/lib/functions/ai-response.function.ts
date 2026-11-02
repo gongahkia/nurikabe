@@ -123,6 +123,10 @@ export async function* fetchAIResponse(params: {
     if (!userMessage) {
       throw new Error("User message is required");
     }
+    if (imagesBase64.length > 6)
+      throw new Error(
+        "Remove extra attachments: at most six images can be sent at once.",
+      );
     if (imagesBase64.length > 0 && !provider.curl.includes("{{IMAGE}}")) {
       throw new Error(
         `Provider ${provider?.id ?? "unknown"} does not support image input`,
@@ -132,6 +136,19 @@ export async function* fetchAIResponse(params: {
     let bodyObj: any = curlJson.data
       ? JSON.parse(JSON.stringify(curlJson.data))
       : {};
+    const allVariables = {
+      ...Object.fromEntries(
+        Object.entries(selectedProvider.variables)
+          .filter(
+            ([key]) =>
+              !["TEXT", "IMAGE", "SYSTEM_PROMPT"].includes(key.toUpperCase()),
+          )
+          .map(([key, value]) => [key.toUpperCase(), value]),
+      ),
+      SYSTEM_PROMPT: enhancedSystemPrompt || "",
+    };
+
+    bodyObj = deepVariableReplacer(bodyObj, allVariables);
     const messagesKey = Object.keys(bodyObj).find((key) =>
       ["messages", "contents", "conversation", "history"].includes(key),
     );
@@ -146,17 +163,6 @@ export async function* fetchAIResponse(params: {
       bodyObj[messagesKey] = finalMessages;
     }
 
-    const allVariables = {
-      ...Object.fromEntries(
-        Object.entries(selectedProvider.variables).map(([key, value]) => [
-          key.toUpperCase(),
-          value,
-        ]),
-      ),
-      SYSTEM_PROMPT: enhancedSystemPrompt || "",
-    };
-
-    bodyObj = deepVariableReplacer(bodyObj, allVariables);
     let url = deepVariableReplacer(curlJson.url || "", allVariables);
 
     const headers = deepVariableReplacer(curlJson.header || {}, allVariables);

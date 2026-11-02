@@ -35,6 +35,7 @@ export interface CompletionState {
 
 // Provider-related types
 export interface Message {
+  attachedFiles?: AttachedFile[];
   role: "system" | "user" | "assistant";
   content:
     | string

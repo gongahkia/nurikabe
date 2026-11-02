@@ -102,7 +102,7 @@ export async function createConversation(
   return conversation;
 }
 
-export async function getAllConversations(): Promise<ChatConversation[]> {
+export async function getAllConversations(includeAttachments = true): Promise<ChatConversation[]> {
   const db = await getDatabase();
 
   try {
@@ -118,8 +118,10 @@ export async function getAllConversations(): Promise<ChatConversation[]> {
     // Get all messages for these conversations in one query
     const conversationIds = conversations.map((c) => c.id);
     const placeholders = conversationIds.map(() => "?").join(",");
+    // List views avoid loading every screenshot in the library into memory.
+    const columns = includeAttachments ? "*" : "id, conversation_id, role, content, timestamp, NULL AS attached_files";
     const allMessages = await db.select<DbMessage[]>(
-      `SELECT * FROM messages WHERE conversation_id IN (${placeholders}) ORDER BY conversation_id, timestamp ASC`,
+      `SELECT ${columns} FROM messages WHERE conversation_id IN (${placeholders}) ORDER BY conversation_id, timestamp ASC`,
       conversationIds,
     );
 
