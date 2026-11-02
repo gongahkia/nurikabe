@@ -95,3 +95,14 @@ test("retains JPEG MIME types in provider-specific historical image blocks", () 
   assert.equal(result[0].content[1].source.media_type, "image/jpeg");
   assert.equal(result[0].content[1].source.data, "jpeg");
 });
+test("literal image and text placeholders in multimodal user content stay literal", () => {
+  const text = "Explain {{IMAGE}} {{TEXT}} {{API_KEY}} $& $$";
+  const empty = buildDynamicMessages(template, [], text);
+  assert.deepEqual(empty[0].content, [{ type: "text", text }]);
+  const attached = buildDynamicMessages(template, [], text, ["png"]);
+  assert.equal(attached[0].content[0].text, text);
+  assert.equal(
+    attached[0].content[1].image_url.url,
+    "data:image/png;base64,png",
+  );
+});

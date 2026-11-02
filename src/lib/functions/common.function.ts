@@ -82,11 +82,6 @@ export function processUserMessageTemplate(
   const escapeForJson = (value: string) =>
     JSON.stringify(value ?? "").slice(1, -1);
 
-  const templateStr = JSON.stringify(template).replace(/\{\{TEXT\}\}/g, () =>
-    escapeForJson(userMessage),
-  );
-  const result = JSON.parse(templateStr);
-
   const imageReplacer = (node: any): any => {
     if (Array.isArray(node)) {
       const imageTemplateIndex = node.findIndex((item) =>
@@ -133,7 +128,13 @@ export function processUserMessageTemplate(
     return node;
   };
 
-  return imageReplacer(result);
+  // Resolve attachment slots in the trusted template before inserting any text.
+  // Literal placeholders in user content must never become template syntax.
+  return JSON.parse(
+    JSON.stringify(imageReplacer(template)).replace(/\{\{TEXT\}\}/g, () =>
+      escapeForJson(userMessage),
+    ),
+  );
 }
 
 /**

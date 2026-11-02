@@ -146,6 +146,7 @@ export const useCompletion = () => {
     async (speechText?: string) => {
       const input = speechText || state.input;
       if (!input.trim() || currentRequestIdRef.current) return;
+      selectionVersion.current++;
       const requestId = generateRequestId();
       currentRequestIdRef.current = requestId;
       const controller = new AbortController();
@@ -534,6 +535,7 @@ export const useCompletion = () => {
           };
 
           // Generate unique request ID
+          selectionVersion.current++;
           const requestId = generateRequestId();
           currentRequestIdRef.current = requestId;
 
