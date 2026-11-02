@@ -255,6 +255,7 @@ export function getStreamingContent(
     // 2. Then, add other common patterns.
     "choices[0].delta.content", // OpenAI, Groq, Mistral, Perplexity
     "candidates[0].content.parts[0].text", // Gemini
+    "delta.message.content.text", // Cohere v2
     "delta.text", // Claude
     "text", // Cohere
     // 3. Finally, use the original path as a fallback (for Gemini and others).

@@ -8,6 +8,7 @@ export interface AttachedFile {
 }
 
 export interface ChatMessage {
+  pinnedPrompt?: string;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -35,6 +36,7 @@ export interface CompletionState {
 
 // Provider-related types
 export interface Message {
+  pinnedPrompt?: string;
   attachedFiles?: AttachedFile[];
   role: "system" | "user" | "assistant";
   content:

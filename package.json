@@ -38,7 +38,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "node --test tests/provider.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "setup:whisper": "zsh scripts/setup-whisper.sh",
     "build:mac": "zsh scripts/build-mac.sh"
   },

@@ -1,3 +1,4 @@
+import { RequestLimits } from "./components/RequestLimits";
 import {
   ResponseLength,
   LanguageSelector,
@@ -35,6 +36,7 @@ const Responses = () => {
 
       {/* Auto-Scroll Toggle */}
       <AutoScrollToggle />
+      <RequestLimits />
     </PageLayout>
   );
 };

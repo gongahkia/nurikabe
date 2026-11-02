@@ -9,12 +9,20 @@ export interface ResponseSettings {
   responseLength: string;
   language: string;
   autoScroll: boolean;
+  firstResponseSeconds: number;
+  idleSeconds: number;
+  requestSeconds: number;
+  contextCharacters: number;
 }
 
 export const DEFAULT_RESPONSE_SETTINGS: ResponseSettings = {
   responseLength: DEFAULT_RESPONSE_LENGTH,
   language: DEFAULT_LANGUAGE,
   autoScroll: DEFAULT_AUTO_SCROLL,
+  firstResponseSeconds: 45,
+  idleSeconds: 60,
+  requestSeconds: 300,
+  contextCharacters: 48000,
 };
 
 /**
@@ -29,7 +37,17 @@ export const getResponseSettings = (): ResponseSettings => {
 
     const parsedSettings = JSON.parse(stored);
 
+    const bounded = (key: keyof ResponseSettings, min: number, max: number) => {
+      const value = parsedSettings[key];
+      return typeof value === "number" && Number.isFinite(value)
+        ? Math.min(max, Math.max(min, Math.round(value)))
+        : (DEFAULT_RESPONSE_SETTINGS[key] as number);
+    };
     return {
+      firstResponseSeconds: bounded("firstResponseSeconds", 5, 600),
+      idleSeconds: bounded("idleSeconds", 5, 600),
+      requestSeconds: bounded("requestSeconds", 10, 1800),
+      contextCharacters: bounded("contextCharacters", 8000, 200000),
       responseLength:
         parsedSettings.responseLength ||
         DEFAULT_RESPONSE_SETTINGS.responseLength,
@@ -52,7 +70,7 @@ export const setResponseSettings = (settings: ResponseSettings): void => {
   try {
     localStorage.setItem(
       STORAGE_KEYS.RESPONSE_SETTINGS,
-      JSON.stringify(settings)
+      JSON.stringify(settings),
     );
   } catch (error) {
     console.error("Failed to save response settings:", error);
@@ -63,7 +81,7 @@ export const setResponseSettings = (settings: ResponseSettings): void => {
  * Update response length
  */
 export const updateResponseLength = (
-  responseLength: string
+  responseLength: string,
 ): ResponseSettings => {
   const currentSettings = getResponseSettings();
   const newSettings = { ...currentSettings, responseLength };

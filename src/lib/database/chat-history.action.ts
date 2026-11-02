@@ -25,6 +25,7 @@ interface DbMessage {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: number;
+  pinned_prompt?: string;
   attached_files: string | null; // JSON string
 }
 
@@ -102,7 +103,9 @@ export async function createConversation(
   return conversation;
 }
 
-export async function getAllConversations(includeAttachments = true): Promise<ChatConversation[]> {
+export async function getAllConversations(
+  includeAttachments = true,
+): Promise<ChatConversation[]> {
   const db = await getDatabase();
 
   try {
@@ -119,7 +122,9 @@ export async function getAllConversations(includeAttachments = true): Promise<Ch
     const conversationIds = conversations.map((c) => c.id);
     const placeholders = conversationIds.map(() => "?").join(",");
     // List views avoid loading every screenshot in the library into memory.
-    const columns = includeAttachments ? "*" : "id, conversation_id, role, content, timestamp, NULL AS attached_files";
+    const columns = includeAttachments
+      ? "*"
+      : "id, conversation_id, role, content, timestamp, pinned_prompt, NULL AS attached_files";
     const allMessages = await db.select<DbMessage[]>(
       `SELECT ${columns} FROM messages WHERE conversation_id IN (${placeholders}) ORDER BY conversation_id, timestamp ASC`,
       conversationIds,
@@ -146,6 +151,7 @@ export async function getAllConversations(includeAttachments = true): Promise<Ch
           role: msg.role,
           content: msg.content,
           timestamp: msg.timestamp,
+          pinnedPrompt: msg.pinned_prompt,
           attachedFiles: safeJsonParse(msg.attached_files, undefined),
         })) || [],
     }));
@@ -197,6 +203,7 @@ export async function getConversationById(
         role: msg.role,
         content: msg.content,
         timestamp: msg.timestamp,
+        pinnedPrompt: msg.pinned_prompt,
         attachedFiles: safeJsonParse(msg.attached_files, undefined),
       })),
     };

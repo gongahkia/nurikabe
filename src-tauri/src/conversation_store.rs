@@ -19,6 +19,7 @@ struct Message {
     content: String,
     timestamp: i64,
     attached_files: Option<serde_json::Value>,
+    pinned_prompt: Option<String>,
 }
 async fn save(pool: &SqlitePool, c: &Conversation) -> Result<(), String> {
     if c.id.is_empty() || c.title.trim().is_empty() || c.created_at < 0 || c.updated_at < 0 {
@@ -41,9 +42,9 @@ async fn save(pool: &SqlitePool, c: &Conversation) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     for m in &c.messages {
-        sqlx::query("INSERT INTO messages(id,conversation_id,role,content,timestamp,attached_files) VALUES(?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO messages(id,conversation_id,role,content,timestamp,attached_files,pinned_prompt) VALUES(?,?,?,?,?,?,?)")
             .bind(&m.id).bind(&c.id).bind(&m.role).bind(&m.content).bind(m.timestamp)
-            .bind(m.attached_files.as_ref().map(|v| v.to_string())).execute(&mut *tx).await.map_err(|e| e.to_string())?;
+            .bind(m.attached_files.as_ref().map(|v| v.to_string())).bind(&m.pinned_prompt).execute(&mut *tx).await.map_err(|e| e.to_string())?;
     }
     sqlx::query("UPDATE conversations SET updated_at=? WHERE id=?")
         .bind(c.updated_at)
@@ -78,6 +79,10 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        sqlx::raw_sql(include_str!("db/migrations/pinned-prompts.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
         let mut c = Conversation {
             id: "one".into(),
             title: "Original".into(),
@@ -89,6 +94,7 @@ mod tests {
                 content: "Keep me".into(),
                 timestamp: 1,
                 attached_files: None,
+                pinned_prompt: Some("Saved instructions".into()),
             }],
         };
         save(&pool, &c).await.unwrap();
@@ -99,6 +105,7 @@ mod tests {
             content: "Duplicate ID".into(),
             timestamp: 2,
             attached_files: None,
+            pinned_prompt: None,
         });
         assert!(save(&pool, &c).await.is_err());
         let title: String = sqlx::query_scalar("SELECT title FROM conversations WHERE id='one'")
@@ -120,5 +127,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(content, "Updated");
+        let pinned: String = sqlx::query_scalar("SELECT pinned_prompt FROM messages WHERE id='m1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(pinned, "Saved instructions");
     }
 }

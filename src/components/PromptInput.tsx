@@ -9,14 +9,18 @@ import {
 } from "react";
 import { getAllSystemPrompts } from "@/lib/database/system-prompt.action";
 import type { SystemPrompt } from "@/types/system-prompts";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 type Mention = { start: number; end: number; query: string };
 type Props = Omit<ComponentProps<"textarea">, "value" | "onChange" | "ref"> & {
   value: string;
-  onValueChange: (value: string) => void;
+  onValueChange: (value: string, insertedPrompt?: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   pickerSide?: "top" | "bottom";
   onPickerOpenChange?: (open: boolean) => void;
@@ -96,7 +100,10 @@ export function PromptInput({
 
   // Sending, clearing, or replacing the draft also dismisses its suggestions.
   useEffect(() => {
-    if (mention && value.slice(mention.start, mention.end) !== `@${mention.query}`) {
+    if (
+      mention &&
+      value.slice(mention.start, mention.end) !== `@${mention.query}`
+    ) {
       setMention(null);
     }
   }, [value, mention]);
@@ -125,7 +132,8 @@ export function PromptInput({
     ).trim();
     const next = `${prompt.prompt.trim()}\n\n${draft}`;
     close();
-    onValueChange(next);
+    onValueChange(draft);
+    onValueChange(next, prompt.prompt.trim());
     requestAnimationFrame(() => {
       const input = inputRef.current;
       input?.focus();
@@ -181,7 +189,9 @@ export function PromptInput({
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
             aria-activedescendant={
-              open && matches[activeIndex] ? `${listId}-${activeIndex}` : undefined
+              open && matches[activeIndex]
+                ? `${listId}-${activeIndex}`
+                : undefined
             }
             className={className}
             onChange={(event) => {
@@ -210,7 +220,8 @@ export function PromptInput({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => {
-          if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
+          if (anchorRef.current?.contains(event.target as Node))
+            event.preventDefault();
         }}
         onClick={(event) => event.stopPropagation()}
       >
@@ -224,9 +235,17 @@ export function PromptInput({
           className="max-h-64 overflow-y-auto overscroll-contain"
         >
           {loading || failed || matches.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-muted-foreground" role="status">
-              {loading ? "Loading prompts…" : failed ? "Couldn’t load system prompts."
-                : query ? "No matching prompts." : "Create a prompt in Settings → System prompts."}
+            <p
+              className="px-3 py-3 text-xs text-muted-foreground"
+              role="status"
+            >
+              {loading
+                ? "Loading prompts…"
+                : failed
+                  ? "Couldn’t load system prompts."
+                  : query
+                    ? "No matching prompts."
+                    : "Create a prompt in Settings → System prompts."}
             </p>
           ) : (
             matches.map((prompt, index) => (

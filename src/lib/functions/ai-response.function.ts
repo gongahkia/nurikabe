@@ -9,7 +9,13 @@ import {
 import { Message, TYPE_PROVIDER } from "@/types";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { isTauri } from "@tauri-apps/api/core";
-import { readResponseStream } from "./response-stream";
+import { requestDeadline } from "./request-deadline";
+import { budgetContext, type ContextNotice } from "./context-budget";
+import {
+  completionStatus,
+  checkCompletionReason,
+  readResponseStream,
+} from "./response-stream";
 import curl2Json from "@bany/curl-to-json";
 import { getResponseSettings, RESPONSE_LENGTHS, LANGUAGES } from "@/lib";
 import { MARKDOWN_FORMATTING_INSTRUCTIONS } from "@/config/constants";
@@ -53,7 +59,14 @@ export async function* fetchAIResponse(params: {
   userMessage: string;
   imagesBase64?: string[];
   signal?: AbortSignal;
+  onContextUpdate?: (notice: ContextNotice | null) => void;
 }): AsyncIterable<string> {
+  const settings = getResponseSettings();
+  const deadline = requestDeadline(params.signal, {
+    firstResponseMs: (settings.firstResponseSeconds ?? 45) * 1000,
+    idleMs: (settings.idleSeconds ?? 60) * 1000,
+    totalMs: (settings.requestSeconds ?? 300) * 1000,
+  });
   try {
     const {
       provider,
@@ -62,7 +75,6 @@ export async function* fetchAIResponse(params: {
       history = [],
       userMessage,
       imagesBase64 = [],
-      signal,
     } = params;
 
     const selectedProvider = {
@@ -71,7 +83,7 @@ export async function* fetchAIResponse(params: {
     };
     for (const [key, value] of Object.entries(selectedProvider.variables)) {
       if (value.startsWith("@keychain:")) {
-        const secret = await getItem(value.slice(10));
+        const secret = await deadline.wait(getItem(value.slice(10)));
         if (!secret)
           throw new Error(
             "The saved API key could not be read from Keychain. Save it again in Setup.",
@@ -81,9 +93,7 @@ export async function* fetchAIResponse(params: {
     }
 
     // Check if already aborted
-    if (signal?.aborted) {
-      return;
-    }
+    deadline.signal.throwIfAborted();
 
     const enhancedSystemPrompt = buildEnhancedSystemPrompt(systemPrompt);
 
@@ -133,6 +143,15 @@ export async function* fetchAIResponse(params: {
       );
     }
 
+    const context = budgetContext(
+      history,
+      userMessage,
+      enhancedSystemPrompt,
+      settings.contextCharacters ?? 48000,
+      imagesBase64.length,
+    );
+    params.onContextUpdate?.(context.notice);
+
     let bodyObj: any = curlJson.data
       ? JSON.parse(JSON.stringify(curlJson.data))
       : {};
@@ -156,7 +175,7 @@ export async function* fetchAIResponse(params: {
     if (messagesKey && Array.isArray(bodyObj[messagesKey])) {
       const finalMessages = buildDynamicMessages(
         bodyObj[messagesKey],
-        history,
+        context.history,
         userMessage,
         imagesBase64,
       );
@@ -182,40 +201,45 @@ export async function* fetchAIResponse(params: {
     }
 
     const fetchFunction = isTauri() ? tauriFetch : fetch;
-    const response = await fetchFunction(url, {
-      method: curlJson.method || "POST",
-      headers,
-      body: curlJson.method === "GET" ? undefined : JSON.stringify(bodyObj),
-      signal,
-    });
+    const response = await deadline.wait(
+      fetchFunction(url, {
+        method: curlJson.method || "POST",
+        headers,
+        body: curlJson.method === "GET" ? undefined : JSON.stringify(bodyObj),
+        signal: deadline.signal,
+      }),
+    );
+    deadline.activity();
     if (!response.ok) {
-      const detail = (await response.text().catch(() => "")).slice(0, 500);
+      const detail = (await deadline.wait(response.text())).slice(0, 500);
       throw new Error(
         `API request failed (${response.status}): ${detail || response.statusText}`,
       );
     }
     if (!provider.streaming) {
-      const json = await response.json();
+      const json = await deadline.wait(response.json());
       if (json.error) throw new Error(json.error.message || String(json.error));
       const content = getByPath(json, provider.responseContentPath || "");
       if (typeof content !== "string" || !content.trim())
         throw new Error("The provider returned an empty response.");
       yield content;
+      checkCompletionReason(completionStatus(json).reason);
       return;
     }
     yield* readResponseStream(
       response,
       (parsed) =>
         getStreamingContent(parsed, provider.responseContentPath || "") || "",
-      signal,
+      deadline.signal,
+      () => deadline.activity(),
+      (read) => deadline.wait(read),
     );
   } catch (error) {
     if (params.signal?.aborted)
       throw new DOMException("Request cancelled", "AbortError");
-    throw new Error(
-      `Error in fetchAIResponse: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    if (deadline.signal.aborted) throw deadline.signal.reason;
+    throw error;
+  } finally {
+    deadline.dispose();
   }
 }
