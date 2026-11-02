@@ -4,10 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "@/contexts";
 import { fetchSTT, fetchAIResponse } from "@/lib/functions";
-import {
-  DEFAULT_QUICK_ACTIONS,
-  STORAGE_KEYS,
-} from "@/config";
+import { DEFAULT_QUICK_ACTIONS, STORAGE_KEYS } from "@/config";
 import {
   safeLocalStorage,
   shouldUseHostedAPI,
@@ -56,6 +53,7 @@ interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: number;
+  attachedFiles?: import("@/types").AttachedFile[];
 }
 
 // Conversation interface (reusing from useCompletion)
@@ -445,6 +443,15 @@ export function useSystemAudio() {
     }
   }, []);
 
+  const completedAudioTurn = useRef<{
+    transcription: string;
+    prompt: string;
+    screenshot: string | null;
+    conversation: ChatConversation;
+    sourceId: string;
+  } | null>(null);
+  const transcribedAudio = useRef<{ audio: string; text: string } | null>(null);
+
   // AI Processing function
   const processWithAI = useCallback(
     async (
@@ -468,6 +475,29 @@ export function useSystemAudio() {
         setLastAIResponse("");
         setError("");
 
+        const cached = completedAudioTurn.current;
+        if (
+          cached &&
+          cached.sourceId === conversationRef.current.id &&
+          cached.transcription === transcription &&
+          cached.prompt === prompt &&
+          cached.screenshot === screenshotImage
+        ) {
+          await saveConversation(cached.conversation);
+          if (signal.aborted || abortControllerRef.current !== controller)
+            return false;
+          conversationRef.current = cached.conversation;
+          setConversation(cached.conversation);
+          setLastAIResponse(
+            cached.conversation.messages[
+              cached.conversation.messages.length - 1
+            ].content,
+          );
+          completedAudioTurn.current = null;
+          setContextContent((current) => (current === prompt ? "" : current));
+          setScreenshotImage(null);
+          return true;
+        }
         let fullResponse = "";
 
         const useHostedAPI = await shouldUseHostedAPI();
@@ -521,6 +551,17 @@ export function useSystemAudio() {
                 id: generateMessageId("user", timestamp),
                 role: "user" as const,
                 content: userMessage,
+                attachedFiles: screenshotImage
+                  ? [
+                      {
+                        id: `screenshot_${timestamp}`,
+                        name: "Screenshot",
+                        type: "image/png",
+                        base64: screenshotImage,
+                        size: screenshotImage.length,
+                      },
+                    ]
+                  : [],
                 timestamp,
               },
               {
@@ -533,10 +574,20 @@ export function useSystemAudio() {
             updatedAt: timestamp + 1,
             title: previous.title || generateConversationTitle(transcription),
           };
+          completedAudioTurn.current = {
+            transcription,
+            prompt,
+            screenshot: screenshotImage,
+            conversation: next,
+            sourceId: previous.id,
+          };
+          await saveConversation(next);
+          if (signal.aborted || abortControllerRef.current !== controller)
+            return false;
+          completedAudioTurn.current = null;
           conversationRef.current = next;
           setConversation(next);
-          await saveConversation(next);
-          setContextContent((current) => current === prompt ? "" : current);
+          setContextContent((current) => (current === prompt ? "" : current));
           setScreenshotImage(null);
           return true;
         }
@@ -558,16 +609,20 @@ export function useSystemAudio() {
     try {
       setIsProcessing(true);
       const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-      const transcription = await fetchSTT({
-        provider: allSttProviders.find(
-          (p) => p.id === selectedSttProvider.provider,
-        ),
-        selectedProvider: selectedSttProvider,
-        audio: new Blob([bytes], { type: "audio/wav" }),
-      });
+      const transcription =
+        transcribedAudio.current?.audio === payload
+          ? transcribedAudio.current.text
+          : await fetchSTT({
+              provider: allSttProviders.find(
+                (p) => p.id === selectedSttProvider.provider,
+              ),
+              selectedProvider: selectedSttProvider,
+              audio: new Blob([bytes], { type: "audio/wav" }),
+            });
       if (!current()) return false;
       if (!transcription.trim())
         throw new Error("No speech was detected in this recording.");
+      transcribedAudio.current = { audio: payload, text: transcription };
       setLastTranscription(transcription);
       setError("");
       return await processWithAI(
@@ -576,6 +631,7 @@ export function useSystemAudio() {
         conversationRef.current.messages.map((m) => ({
           role: m.role,
           content: m.content,
+          attachedFiles: m.attachedFiles,
         })),
       );
     } catch (e) {
@@ -768,6 +824,8 @@ export function useSystemAudio() {
 
   const startNewConversation = () => {
     captureEpoch.current++;
+    completedAudioTurn.current = null;
+    transcribedAudio.current = null;
     manualSessionRef.current = null;
     manualDraftRef.current = null;
     setManualDraft(null);

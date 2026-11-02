@@ -18,6 +18,7 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  if(cmd==='capture_to_base64')return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0N8AAAAASUVORK5CYII=';
  if(cmd==='start_system_audio_capture' && args.vadConfig?.enabled===false){if(window.delayCaptureStart)await new Promise(r=>setTimeout(r,window.delayCaptureStart));window.recordingId=args.recordingId;window.emitTest('continuous-recording-start',args.recordingId);}
  if(cmd==='manual_stop_continuous'){const id=args.recordingId;setTimeout(()=>window.emitTest('manual-audio-ready',{recording_id:id,audio_base64:window.testAudio,reason:'requested'}),20);}
+ if(cmd==='save_conversation_atomic'&&window.failNextSave){window.failNextSave=false;throw new Error('Synthetic save failure');}
  if(cmd==='get_app_version')return '0.1.9-personal';
  if(cmd==='local_whisper_status')return {available:true,model_ready:true,python_path:'/test/python',model:'tiny.en'};
  if(cmd==='warmup_local_whisper')return {ok:true};
@@ -124,6 +125,19 @@ const assert=require('node:assert/strict');const fs=require('node:fs');
  await page.getByRole('button',{name:'New',exact:true}).click();
  assert.equal(await contextInput.inputValue(),'');
  assert.ok(!JSON.stringify(await sendRecording()).includes('Only in this audio conversation.'),'New audio conversations start without the previous context');
+ // A database failure preserves the audio and reuses the completed answer.
+ await page.getByRole('button',{name:'Screenshot',exact:true}).click();
+ await page.getByText('Screenshot attached',{exact:true}).waitFor();
+ await page.evaluate(()=>window.failNextSave=true);
+ const requestsBeforeFailure=requests.length;
+ await page.getByRole('button',{name:'Start Recording',exact:true}).click();
+ await page.getByRole('button',{name:'Stop & Send',exact:true}).click();
+ await page.getByText('Synthetic save failure',{exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'Send recording',exact:true}).waitFor();
+ assert.equal(requests.length,requestsBeforeFailure+1);
+ await page.getByRole('button',{name:'Send recording',exact:true}).click();
+ await page.getByRole('button',{name:'Start Recording',exact:true}).waitFor();
+ assert.equal(requests.length,requestsBeforeFailure+1,'Saving a completed audio answer retries without another AI request');
  assert.deepEqual(errors,[]);
  fs.mkdirSync('tests/artifacts',{recursive:true});
  await page.screenshot({path:'tests/artifacts/manual-send.png'});

@@ -32,6 +32,7 @@ interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: number;
+  attachedFiles?: AttachedFile[];
 }
 
 interface ChatConversation {
@@ -94,6 +95,14 @@ export const useCompletion = () => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const currentRequestIdRef = useRef<string | null>(null);
 
+  const pendingTurn = useRef<{
+    input: string;
+    response: string;
+    files: AttachedFile[];
+    conversation?: ChatConversation;
+  } | null>(null);
+  const selectionVersion = useRef(0);
+
   const setInput = useCallback((value: string) => {
     setState((prev) => ({ ...prev, input: value }));
   }, []);
@@ -136,160 +145,85 @@ export const useCompletion = () => {
   const submit = useCallback(
     async (speechText?: string) => {
       const input = speechText || state.input;
-
-      if (!input.trim()) {
-        return;
-      }
-
-      if (speechText) {
-        setState((prev) => ({
-          ...prev,
-          input: speechText,
-        }));
-      }
-
-      // Generate unique request ID
+      if (!input.trim() || currentRequestIdRef.current) return;
       const requestId = generateRequestId();
       currentRequestIdRef.current = requestId;
-
-      // Cancel any existing request
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-
-      abortControllerRef.current = new AbortController();
-      const signal = abortControllerRef.current.signal;
-
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const current = () =>
+        currentRequestIdRef.current === requestId && !controller.signal.aborted;
+      setState((prev) => ({
+        ...prev,
+        input,
+        isLoading: true,
+        error: null,
+        response: "",
+      }));
       try {
-        // Prepare message history for the AI
-        const messageHistory = state.conversationHistory.map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-        }));
-
-        // Handle image attachments
-        const imagesBase64: string[] = [];
-        if (state.attachedFiles.length > 0) {
-          state.attachedFiles.forEach((file) => {
-            if (file.type.startsWith("image/")) {
-              imagesBase64.push(file.base64);
-            }
-          });
-        }
-
-        let fullResponse = "";
-
-        const useHostedAPI = await shouldUseHostedAPI();
-        // Check if AI provider is configured
-        if (!selectedAIProvider.provider && !useHostedAPI) {
-          setState((prev) => ({
-            ...prev,
-            error: "Please select an AI provider in settings",
-          }));
-          return;
-        }
-
         const provider = allAiProviders.find(
-          (p) => p.id === selectedAIProvider.provider
+          (p) => p.id === selectedAIProvider.provider,
         );
-        if (!provider && !useHostedAPI) {
-          setState((prev) => ({
-            ...prev,
-            error: "Invalid provider selected",
-          }));
-          return;
-        }
-
-        // Clear previous response and set loading state
-        setState((prev) => ({
-          ...prev,
-          isLoading: true,
-          error: null,
-          response: "",
-        }));
-
-        try {
-          // Use the fetchAIResponse function with signal
+        if (!provider)
+          throw new Error("Please select a valid AI provider in settings");
+        const cached = pendingTurn.current;
+        let fullResponse =
+          cached?.input === input &&
+          cached.files.map((f) => f.id).join() ===
+            state.attachedFiles.map((f) => f.id).join()
+            ? cached.response
+            : "";
+        if (fullResponse)
+          setState((prev) => ({ ...prev, response: fullResponse }));
+        else {
           for await (const chunk of fetchAIResponse({
-            provider: useHostedAPI ? undefined : provider,
+            provider,
             selectedProvider: selectedAIProvider,
-            history: messageHistory,
+            history: [...state.conversationHistory].sort(
+              (a, b) => a.timestamp - b.timestamp,
+            ),
             userMessage: input,
-            imagesBase64,
-            signal,
+            imagesBase64: state.attachedFiles
+              .filter((f) => f.type.startsWith("image/"))
+              .map((f) => `data:${f.type};base64,${f.base64}`),
+            signal: controller.signal,
           })) {
-            // Only update if this is still the current request
-            if (currentRequestIdRef.current !== requestId) {
-              return; // Request was superseded, stop processing
-            }
-
-            // Check if request was aborted
-            if (signal.aborted) {
-              return; // Request was cancelled, stop processing
-            }
-
+            if (!current()) return;
             fullResponse += chunk;
-            setState((prev) => ({
-              ...prev,
-              response: prev.response + chunk,
-            }));
+            setState((prev) => ({ ...prev, response: fullResponse }));
           }
-        } catch (e: any) {
-          // Only show error if this is still the current request and not aborted
-          if (currentRequestIdRef.current === requestId && !signal.aborted) {
-            setState((prev) => ({
-              ...prev,
-              isLoading: false,
-              error: e.message || "An error occurred",
-            }));
-          }
-          return;
         }
-
-        // Only proceed if this is still the current request
-        if (currentRequestIdRef.current !== requestId || signal.aborted) {
-          return;
-        }
-
-        setState((prev) => ({ ...prev, isLoading: false }));
-
-        // Focus input after AI response is complete
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
-
-        // Save the conversation after successful completion
-        if (fullResponse) {
-          await saveCurrentConversation(
-            input,
-            fullResponse,
-            state.attachedFiles
-          );
-          // Clear input and attached files after saving
-          setState((prev) => ({
-            ...prev,
-            input: "",
-            attachedFiles: [],
-          }));
-        }
+        if (!current()) return;
+        await saveCurrentConversation(
+          input,
+          fullResponse,
+          state.attachedFiles,
+          requestId,
+        );
+        if (!current()) return;
+        pendingTurn.current = null;
+        setState((prev) => ({ ...prev, input: "", attachedFiles: [] }));
+        inputRef.current?.focus();
       } catch (error) {
-        // Only show error if not aborted
-        if (!signal?.aborted && currentRequestIdRef.current === requestId) {
+        if (current())
           setState((prev) => ({
             ...prev,
-            error: error instanceof Error ? error.message : "An error occurred",
-            isLoading: false,
+            error: error instanceof Error ? error.message : String(error),
           }));
+      } finally {
+        if (currentRequestIdRef.current === requestId) {
+          currentRequestIdRef.current = null;
+          setState((prev) => ({ ...prev, isLoading: false }));
         }
       }
     },
     [
       state.input,
       state.attachedFiles,
+      state.currentConversationId,
+      state.conversationHistory,
       selectedAIProvider,
       allAiProviders,
-      state.conversationHistory,
-    ]
+    ],
   );
 
   const cancel = useCallback(() => {
@@ -333,8 +267,12 @@ export const useCompletion = () => {
   // are now imported from lib/database/chat-history.action.ts
 
   const loadConversation = useCallback((conversation: ChatConversation) => {
+    selectionVersion.current++;
+    cancel();
+    pendingTurn.current = null;
     setState((prev) => ({
       ...prev,
+      attachedFiles: [],
       currentConversationId: conversation.id,
       conversationHistory: conversation.messages,
       input: "",
@@ -345,6 +283,9 @@ export const useCompletion = () => {
   }, []);
 
   const startNewConversation = useCallback(() => {
+    selectionVersion.current++;
+    cancel();
+    pendingTurn.current = null;
     setState((prev) => ({
       ...prev,
       currentConversationId: null,
@@ -361,12 +302,14 @@ export const useCompletion = () => {
     async (
       userMessage: string,
       assistantResponse: string,
-      _attachedFiles: AttachedFile[]
+      attachedFiles: AttachedFile[],
+      requestId: string,
     ) => {
+      const current = () => currentRequestIdRef.current === requestId;
+      if (!current()) return;
       // Validate inputs
       if (!userMessage || !assistantResponse) {
-        console.error("Cannot save conversation: missing message content");
-        return;
+        throw new Error("Cannot save an empty conversation turn");
       }
 
       const conversationId =
@@ -377,6 +320,7 @@ export const useCompletion = () => {
         id: generateMessageId("user", timestamp),
         role: "user",
         content: userMessage,
+        attachedFiles,
         timestamp,
       };
 
@@ -387,14 +331,16 @@ export const useCompletion = () => {
         timestamp: timestamp + MESSAGE_ID_OFFSET,
       };
 
-      const newMessages = [...state.conversationHistory, userMsg, assistantMsg];
+      const newMessages = [...state.conversationHistory]
+        .sort((a, b) => a.timestamp - b.timestamp)
+        .concat(userMsg, assistantMsg);
 
       // Get existing conversation if updating
       let existingConversation = null;
       if (state.currentConversationId) {
         try {
           existingConversation = await getConversationById(
-            state.currentConversationId
+            state.currentConversationId,
           );
         } catch (error) {
           console.error("Failed to get existing conversation:", error);
@@ -407,32 +353,52 @@ export const useCompletion = () => {
           : existingConversation?.title ||
             generateConversationTitle(userMessage);
 
-      const conversation: ChatConversation = {
-        id: conversationId,
-        title,
-        messages: newMessages,
-        createdAt: existingConversation?.createdAt || timestamp,
-        updatedAt: timestamp,
-      };
+      if (!current()) return;
+      const cached = pendingTurn.current;
+      const conversation: ChatConversation =
+        cached?.input === userMessage &&
+        cached.response === assistantResponse &&
+        cached.files.map((f) => f.id).join() ===
+          attachedFiles.map((f) => f.id).join() &&
+        cached.conversation
+          ? cached.conversation
+          : {
+              id: conversationId,
+              title,
+              messages: newMessages,
+              createdAt: existingConversation?.createdAt || timestamp,
+              updatedAt: timestamp,
+            };
 
+      pendingTurn.current = {
+        input: userMessage,
+        response: assistantResponse,
+        files: attachedFiles,
+        conversation,
+      };
       try {
         await saveConversation(conversation);
+        if (!current()) return;
 
         setState((prev) => ({
           ...prev,
-          currentConversationId: conversationId,
-          conversationHistory: newMessages,
+          currentConversationId: conversation.id,
+          conversationHistory: conversation.messages,
         }));
       } catch (error) {
-        console.error("Failed to save conversation:", error);
-        // Show error to user
-        setState((prev) => ({
-          ...prev,
-          error: "Failed to save conversation. Please try again.",
-        }));
+        if (current())
+          setState((prev) => ({
+            ...prev,
+            input: userMessage,
+            attachedFiles,
+            response: assistantResponse,
+          }));
+        throw new Error(
+          "Failed to save conversation. Your draft is preserved; send again to retry saving.",
+        );
       }
     },
-    [state.currentConversationId, state.conversationHistory]
+    [state.currentConversationId, state.conversationHistory],
   );
 
   // Listen for conversation events from the main ChatHistory component
@@ -451,10 +417,13 @@ export const useCompletion = () => {
         return;
       }
       console.log(id, "id");
+      const version = ++selectionVersion.current;
+      cancel();
       try {
         // Fetch the full conversation from SQLite
         const conversation = await getConversationById(id);
 
+        if (version !== selectionVersion.current) return;
         if (conversation) {
           loadConversation(conversation);
         } else {
@@ -465,6 +434,7 @@ export const useCompletion = () => {
           }));
         }
       } catch (error) {
+        if (version !== selectionVersion.current) return;
         console.error("Failed to load conversation:", error);
         setState((prev) => ({
           ...prev,
@@ -491,7 +461,10 @@ export const useCompletion = () => {
           const data = JSON.parse(e.newValue);
           const { id } = data;
           if (id && typeof id === "string") {
+            const version = ++selectionVersion.current;
+            cancel();
             const conversation = await getConversationById(id);
+            if (version !== selectionVersion.current) return;
             if (conversation) {
               loadConversation(conversation);
             }
@@ -510,12 +483,12 @@ export const useCompletion = () => {
     return () => {
       window.removeEventListener(
         "conversationSelected",
-        handleConversationSelected
+        handleConversationSelected,
       );
       window.removeEventListener("newConversation", handleNewConversation);
       window.removeEventListener(
         "conversationDeleted",
-        handleConversationDeleted
+        handleConversationDeleted,
       );
       window.removeEventListener("storage", handleStorageChange);
     };
@@ -550,6 +523,7 @@ export const useCompletion = () => {
 
       try {
         if (prompt) {
+          if (currentRequestIdRef.current) return;
           // Auto mode: Submit directly to AI with screenshot
           const attachedFile: AttachedFile = {
             id: Date.now().toString(),
@@ -573,10 +547,13 @@ export const useCompletion = () => {
 
           try {
             // Prepare message history for the AI
-            const messageHistory = state.conversationHistory.map((msg) => ({
-              role: msg.role,
-              content: msg.content,
-            }));
+            const messageHistory = [...state.conversationHistory]
+              .sort((a, b) => a.timestamp - b.timestamp)
+              .map((msg) => ({
+                role: msg.role,
+                content: msg.content,
+                attachedFiles: msg.attachedFiles,
+              }));
 
             let fullResponse = "";
 
@@ -591,7 +568,7 @@ export const useCompletion = () => {
             }
 
             const provider = allAiProviders.find(
-              (p) => p.id === selectedAIProvider.provider
+              (p) => p.id === selectedAIProvider.provider,
             );
             if (!provider && !useHostedAPI) {
               setState((prev) => ({
@@ -636,8 +613,6 @@ export const useCompletion = () => {
               return;
             }
 
-            setState((prev) => ({ ...prev, isLoading: false }));
-
             // Focus input after screenshot AI response is complete
             setTimeout(() => {
               inputRef.current?.focus();
@@ -645,13 +620,20 @@ export const useCompletion = () => {
 
             // Save the conversation after successful completion
             if (fullResponse) {
-              await saveCurrentConversation(prompt, fullResponse, [
-                attachedFile,
-              ]);
+              await saveCurrentConversation(
+                prompt,
+                fullResponse,
+                [attachedFile],
+                requestId,
+              );
+              if (currentRequestIdRef.current !== requestId || signal.aborted)
+                return;
+              pendingTurn.current = null;
               // Clear input after saving
               setState((prev) => ({
                 ...prev,
                 input: "",
+                attachedFiles: [],
               }));
             }
           } catch (e: any) {
@@ -665,6 +647,7 @@ export const useCompletion = () => {
           } finally {
             // Only update loading state if this is still the current request
             if (currentRequestIdRef.current === requestId && !signal.aborted) {
+              currentRequestIdRef.current = null;
               setState((prev) => ({ ...prev, isLoading: false }));
             }
           }
@@ -702,7 +685,7 @@ export const useCompletion = () => {
       allAiProviders,
       saveCurrentConversation,
       inputRef,
-    ]
+    ],
   );
 
   const onRemoveAllFiles = () => {
@@ -726,7 +709,7 @@ export const useCompletion = () => {
       if (!items) return;
 
       const hasImages = Array.from(items).some((item) =>
-        item.type.startsWith("image/")
+        item.type.startsWith("image/"),
       );
 
       // If we have images, prevent default text pasting and process images
@@ -751,7 +734,7 @@ export const useCompletion = () => {
         await Promise.all(processedFiles.map((file) => addFile(file)));
       }
     },
-    [state.attachedFiles.length, addFile]
+    [state.attachedFiles.length, addFile],
   );
 
   const isPopoverOpen =
@@ -766,7 +749,7 @@ export const useCompletion = () => {
         micOpen ||
         messageHistoryOpen ||
         isFilesPopoverOpen ||
-        isPromptPickerOpen
+        isPromptPickerOpen,
     );
   }, [
     isPopoverOpen,
@@ -787,7 +770,7 @@ export const useCompletion = () => {
       responseSettings.autoScroll
     ) {
       const scrollElement = scrollAreaRef.current.querySelector(
-        "[data-radix-scroll-area-viewport]"
+        "[data-radix-scroll-area-viewport]",
       );
       if (scrollElement) {
         scrollElement.scrollTo({
@@ -805,7 +788,7 @@ export const useCompletion = () => {
 
       const activeScrollRef = scrollAreaRef.current || scrollAreaRef.current;
       const scrollElement = activeScrollRef?.querySelector(
-        "[data-radix-scroll-area-viewport]"
+        "[data-radix-scroll-area-viewport]",
       ) as HTMLElement;
 
       if (!scrollElement) return;

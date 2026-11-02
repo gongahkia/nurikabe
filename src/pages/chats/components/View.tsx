@@ -25,6 +25,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { PageLayout } from "@/layouts";
 import { useHistory, useChatCompletion } from "@/hooks";
 import { useApp } from "@/contexts";
+import { ConversationImages } from "@/components/ConversationImages";
 import { PromptInput } from "@/components/PromptInput";
 import {
   DeleteConfirmationDialog,
@@ -58,11 +59,14 @@ const View = () => {
   );
 
   useEffect(() => {
+    let cancelled = false;
+    setMessages(null);
     const getMessages = async () => {
       const conversation = await getConversationById(conversationId as string);
-      setMessages(conversation || null);
+      if (!cancelled) setMessages(conversation || null);
     };
-    getMessages();
+    getMessages().catch(console.error);
+    return () => { cancelled = true; };
   }, [conversationId]);
 
   useEffect(() => {
@@ -198,6 +202,7 @@ const View = () => {
                       }`}
                     >
                       <Markdown>{message.content}</Markdown>
+                      {isUser && <ConversationImages files={message.attachedFiles} />}
                     </Card>
                     <Badge
                       variant="outline"

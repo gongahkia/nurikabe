@@ -4,9 +4,7 @@ import { MAX_FILES } from "@/config";
 import {
   fetchAIResponse,
   saveConversation,
-  getConversationById,
   generateConversationTitle,
-  shouldUseHostedAPI,
   MESSAGE_ID_OFFSET,
   generateMessageId,
   generateRequestId,
@@ -29,6 +27,7 @@ interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: number;
+  attachedFiles?: AttachedFile[];
 }
 
 interface ChatConversation {
@@ -49,7 +48,7 @@ interface ChatCompletionState {
 export const useChatCompletion = (
   conversationId: string,
   messages: ChatConversation | null,
-  setMessages: (messages: ChatConversation | null) => void
+  setMessages: (messages: ChatConversation | null) => void,
 ) => {
   const {
     selectedAIProvider,
@@ -78,6 +77,22 @@ export const useChatCompletion = (
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const currentRequestIdRef = useRef<string | null>(null);
+  const activeConversation = useRef(conversationId);
+  activeConversation.current = conversationId;
+  const pendingTurn = useRef<{
+    input: string;
+    files: AttachedFile[];
+    conversation: ChatConversation;
+    base: ChatConversation | null;
+  } | null>(null);
+  useEffect(() => {
+    pendingTurn.current = null;
+    setState({ input: "", attachedFiles: [], error: null, isLoading: false });
+    return () => {
+      abortControllerRef.current?.abort();
+      currentRequestIdRef.current = null;
+    };
+  }, [conversationId]);
   const isProcessingScreenshotRef = useRef(false);
   const screenshotConfigRef = useRef(screenshotConfiguration);
   const hasCheckedPermissionRef = useRef(false);
@@ -130,257 +145,125 @@ export const useChatCompletion = (
   }, []);
 
   const submit = useCallback(
-    async (speechText?: string) => {
+    async (speechText?: string, suppliedFiles?: AttachedFile[]) => {
       const input = speechText || state.input;
-
-      if (!input.trim()) {
-        return;
-      }
-
-      if (speechText) {
-        setState((prev) => ({
-          ...prev,
-          input: speechText,
-        }));
-      }
-
-      // Generate unique request ID
+      if (!input.trim() || currentRequestIdRef.current) return;
       const requestId = generateRequestId();
       currentRequestIdRef.current = requestId;
-
-      // Cancel any existing request
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-
-      abortControllerRef.current = new AbortController();
-      const signal = abortControllerRef.current.signal;
-
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const current = () =>
+        currentRequestIdRef.current === requestId &&
+        activeConversation.current === conversationId &&
+        !controller.signal.aborted;
+      const cached = pendingTurn.current;
+      const base =
+        cached?.base ?? (messages?.id === conversationId ? messages : null);
+      const files = suppliedFiles ?? state.attachedFiles;
+      setState((prev) => ({
+        ...prev,
+        input,
+        attachedFiles: files,
+        isLoading: true,
+        error: null,
+      }));
+      let completed = false;
       try {
-        // Prepare message history for the AI
-        const messageHistory = (messages?.messages || []).map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-        }));
-
-        // Handle image attachments
-        const imagesBase64: string[] = [];
-        if (state.attachedFiles.length > 0) {
-          state.attachedFiles.forEach((file) => {
-            if (file.type.startsWith("image/")) {
-              imagesBase64.push(file.base64);
-            }
-          });
-        }
-
-        const useHostedAPI = await shouldUseHostedAPI();
-        // Check if AI provider is configured
-        if (!selectedAIProvider.provider && !useHostedAPI) {
-          setState((prev) => ({
-            ...prev,
-            error: "Please select an AI provider in settings",
-          }));
-          return;
-        }
-
-        const provider = allAiProviders.find(
-          (p) => p.id === selectedAIProvider.provider
-        );
-        if (!provider && !useHostedAPI) {
-          setState((prev) => ({
-            ...prev,
-            error: "Invalid provider selected",
-          }));
-          return;
-        }
-
-        // Add user message to UI immediately
-        const timestamp = Date.now();
-        const userMsg: ChatMessage = {
-          id: generateMessageId("user", timestamp),
-          role: "user",
-          content: input,
-          timestamp,
-        };
-
-        const updatedMessages = {
-          ...messages!,
-          messages: [...(messages?.messages || []), userMsg],
-        };
-        setMessages(updatedMessages);
-
-        // Clear input and set loading state
-        setState((prev) => ({
-          ...prev,
-          input: "",
-          isLoading: true,
-          error: null,
-          attachedFiles: [],
-        }));
-
-        // Scroll to bottom after adding user message
-        setTimeout(scrollToBottom, 100);
-
-        let fullResponse = "";
-
-        try {
-          // Use the fetchAIResponse function with signal
-          for await (const chunk of fetchAIResponse({
-            provider: useHostedAPI ? undefined : provider,
-            selectedProvider: selectedAIProvider,
-            history: messageHistory,
-            userMessage: input,
-            imagesBase64,
-            signal,
-          })) {
-            // Only update if this is still the current request
-            if (currentRequestIdRef.current !== requestId) {
-              return; // Request was superseded, stop processing
-            }
-
-            // Check if request was aborted
-            if (signal.aborted) {
-              return; // Request was cancelled, stop processing
-            }
-
-            fullResponse += chunk;
-
-            // Update the last message (assistant's response) in real-time
-            const assistantMsg: ChatMessage = {
-              id: generateMessageId("assistant", timestamp + MESSAGE_ID_OFFSET),
-              role: "assistant",
-              content: fullResponse,
-              timestamp: timestamp + MESSAGE_ID_OFFSET,
-            };
-
-            const updatedWithResponse = {
-              ...updatedMessages,
-              messages: [...updatedMessages.messages, assistantMsg],
-            };
-
-            // Check if assistant message already exists
-            const lastMessage =
-              updatedWithResponse.messages[
-                updatedWithResponse.messages.length - 1
-              ];
-            if (lastMessage.role === "assistant") {
-              // Update existing assistant message
-              updatedWithResponse.messages[
-                updatedWithResponse.messages.length - 1
-              ] = assistantMsg;
-            } else {
-              // Add new assistant message
-              updatedWithResponse.messages.push(assistantMsg);
-            }
-
-            setMessages(updatedWithResponse);
-
-            // Auto-scroll during streaming
-            scrollToBottom();
-          }
-        } catch (e: any) {
-          // Only show error if this is still the current request and not aborted
-          if (currentRequestIdRef.current === requestId && !signal.aborted) {
-            setState((prev) => ({
-              ...prev,
-              isLoading: false,
-              error: e.message || "An error occurred",
-            }));
-          }
-          return;
-        }
-
-        // Only proceed if this is still the current request
-        if (currentRequestIdRef.current !== requestId || signal.aborted) {
-          return;
-        }
-
-        setState((prev) => ({ ...prev, isLoading: false }));
-
-        // Focus input after AI response is complete
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
-
-        // Save the conversation after successful completion
-        if (fullResponse) {
+        let conversation =
+          cached?.input === input &&
+          cached.files.map((f) => f.id).join() === files.map((f) => f.id).join()
+            ? cached.conversation
+            : null;
+        if (!conversation) {
+          const provider = allAiProviders.find(
+            (p) => p.id === selectedAIProvider.provider,
+          );
+          if (!provider)
+            throw new Error("Please select a valid AI provider in settings");
+          const timestamp = Date.now();
+          const userMsg: ChatMessage = {
+            id: generateMessageId("user", timestamp),
+            role: "user",
+            content: input,
+            attachedFiles: files,
+            timestamp,
+          };
           const assistantMsg: ChatMessage = {
             id: generateMessageId("assistant", timestamp + MESSAGE_ID_OFFSET),
             role: "assistant",
-            content: fullResponse,
+            content: "",
             timestamp: timestamp + MESSAGE_ID_OFFSET,
           };
-
-          const newMessages = [
-            ...(messages?.messages || []),
-            userMsg,
-            assistantMsg,
-          ];
-
-          // Get existing conversation if updating
-          let existingConversation = null;
-          if (conversationId) {
-            try {
-              existingConversation = await getConversationById(conversationId);
-            } catch (error) {
-              console.error("Failed to get existing conversation:", error);
-            }
+          const history = [...(base?.messages ?? [])].sort(
+            (a, b) => a.timestamp - b.timestamp,
+          );
+          for await (const chunk of fetchAIResponse({
+            provider,
+            selectedProvider: selectedAIProvider,
+            history,
+            userMessage: input,
+            imagesBase64: files
+              .filter((f) => f.type.startsWith("image/"))
+              .map((f) => `data:${f.type};base64,${f.base64}`),
+            signal: controller.signal,
+          })) {
+            if (!current()) return;
+            assistantMsg.content += chunk;
+            setMessages({
+              id: conversationId,
+              title: base?.title || generateConversationTitle(input),
+              createdAt: base?.createdAt || timestamp,
+              updatedAt: timestamp,
+              messages: [...history, userMsg, { ...assistantMsg }],
+            });
+            scrollToBottom();
           }
-
-          const title =
-            existingConversation?.title ||
-            messages?.title ||
-            generateConversationTitle(input);
-
-          const conversation: ChatConversation = {
+          if (!current()) return;
+          conversation = {
             id: conversationId,
-            title,
-            messages: newMessages,
-            createdAt:
-              existingConversation?.createdAt ||
-              messages?.createdAt ||
-              timestamp,
+            title: base?.title || generateConversationTitle(input),
+            createdAt: base?.createdAt || timestamp,
             updatedAt: timestamp,
+            messages: [...history, userMsg, assistantMsg],
           };
-
-          try {
-            await saveConversation(conversation);
-
-            // Reload conversation from database to ensure consistency
-            const updatedConversation = await getConversationById(
-              conversationId
-            );
-            if (updatedConversation) {
-              setMessages(updatedConversation);
-            }
-          } catch (error) {
-            console.error("Failed to save conversation:", error);
-            setState((prev) => ({
-              ...prev,
-              error: "Failed to save conversation. Please try again.",
-            }));
-          }
+          pendingTurn.current = { input, files, conversation, base };
         }
+        completed = true;
+        if (!current()) return;
+        await saveConversation(conversation);
+        if (!current()) return;
+        setMessages(conversation);
+        pendingTurn.current = null;
+        setState((prev) => ({ ...prev, input: "", attachedFiles: [] }));
+        inputRef.current?.focus();
       } catch (error) {
-        // Only show error if not aborted
-        if (!signal?.aborted && currentRequestIdRef.current === requestId) {
+        if (current()) {
+          if (!completed) setMessages(base);
           setState((prev) => ({
             ...prev,
-            error: error instanceof Error ? error.message : "An error occurred",
-            isLoading: false,
+            error: completed
+              ? "Failed to save conversation. Your draft is preserved; send again to retry saving."
+              : error instanceof Error
+                ? error.message
+                : String(error),
           }));
+        }
+      } finally {
+        if (current()) {
+          currentRequestIdRef.current = null;
+          setState((prev) => ({ ...prev, isLoading: false }));
         }
       }
     },
     [
       state.input,
       state.attachedFiles,
-      selectedAIProvider,
-      allAiProviders,
       messages,
       conversationId,
+      selectedAIProvider,
+      allAiProviders,
       setMessages,
-    ]
+    ],
   );
 
   const cancel = useCallback(() => {
@@ -423,6 +306,7 @@ export const useChatCompletion = (
 
   const handleScreenshotSubmit = useCallback(
     async (base64: string, prompt?: string) => {
+      if (currentRequestIdRef.current) return;
       if (state.attachedFiles.length >= MAX_FILES) {
         setState((prev) => ({
           ...prev,
@@ -450,7 +334,7 @@ export const useChatCompletion = (
           }));
 
           // Submit with the prompt and screenshot
-          setTimeout(() => submit(prompt), 100);
+          await submit(prompt, [...state.attachedFiles, attachedFile]);
         } else {
           // Manual mode: Add to attached files
           const attachedFile: AttachedFile = {
@@ -478,7 +362,7 @@ export const useChatCompletion = (
         }));
       }
     },
-    [state.attachedFiles.length, submit]
+    [state.attachedFiles.length, submit],
   );
 
   const onRemoveAllFiles = () => {
@@ -502,7 +386,7 @@ export const useChatCompletion = (
       if (!items) return;
 
       const hasImages = Array.from(items).some((item) =>
-        item.type.startsWith("image/")
+        item.type.startsWith("image/"),
       );
 
       // If we have images, prevent default text pasting and process images
@@ -527,7 +411,7 @@ export const useChatCompletion = (
         await Promise.all(processedFiles.map((file) => addFile(file)));
       }
     },
-    [state.attachedFiles.length, addFile]
+    [state.attachedFiles.length, addFile],
   );
 
   const captureScreenshot = useCallback(async () => {
