@@ -1,11 +1,12 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod capture;
+mod conversation_store;
+mod db;
+mod draft_store;
 mod local_whisper;
 mod personal_keys;
-mod smoke;
-mod conversation_store;
-mod capture;
-mod db;
 mod shortcuts;
+mod smoke;
 mod window;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -59,6 +60,9 @@ pub fn run() {
     let mut builder = builder
         .invoke_handler(tauri::generate_handler![
             get_app_version,
+            draft_store::save_recovery_draft,
+            draft_store::load_recovery_draft,
+            draft_store::delete_recovery_draft,
             personal_keys::personal_key_get,
             personal_keys::personal_key_save,
             personal_keys::personal_key_remove,

@@ -1,4 +1,7 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useDraftRecovery } from "./useDraftRecovery";
+import type { ContextNotice } from "@/lib/functions/context-budget";
+import { editedPromptPrefix } from "@/lib/functions/prompt-prefix";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useWindowResize } from "./useWindow";
 import { useGlobalShortcuts } from "@/hooks";
 import { MAX_FILES } from "@/config";
@@ -28,6 +31,7 @@ interface AttachedFile {
 }
 
 interface ChatMessage {
+  pinnedPrompt?: string;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -44,6 +48,7 @@ interface ChatConversation {
 }
 
 interface CompletionState {
+  pinnedPrompt?: string;
   input: string;
   response: string;
   isLoading: boolean;
@@ -62,6 +67,9 @@ export const useCompletion = () => {
   } = useApp();
   const globalShortcuts = useGlobalShortcuts();
 
+  const [contextNotice, setContextNotice] = useState<ContextNotice | null>(
+    null,
+  );
   const [state, setState] = useState<CompletionState>({
     input: "",
     response: "",
@@ -71,6 +79,48 @@ export const useCompletion = () => {
     currentConversationId: null,
     conversationHistory: [],
   });
+  const recoverySnapshot = useMemo(
+    () =>
+      state.input || state.attachedFiles.length
+        ? {
+            input: state.input,
+            attachedFiles: state.attachedFiles,
+            pinnedPrompt: state.pinnedPrompt,
+            conversationId: state.currentConversationId,
+          }
+        : null,
+    [
+      state.input,
+      state.attachedFiles,
+      state.pinnedPrompt,
+      state.currentConversationId,
+    ],
+  );
+  const { recoveryNotice, flushRecovery, dismissRecovery } = useDraftRecovery(
+    "overlay",
+    recoverySnapshot,
+    async (draft, isCurrent) => {
+      if (
+        typeof draft.input !== "string" ||
+        !Array.isArray(draft.attachedFiles)
+      )
+        throw new Error("Invalid saved draft");
+      const conversation = draft.conversationId
+        ? await getConversationById(draft.conversationId)
+        : null;
+      if (!isCurrent()) return false;
+      setState((prev) => ({
+        ...prev,
+        input: draft.input,
+        attachedFiles: draft.attachedFiles,
+        pinnedPrompt: draft.pinnedPrompt,
+        currentConversationId: conversation?.id ?? null,
+        conversationHistory: conversation?.messages ?? [],
+      }));
+      if (draft.conversationId && !conversation)
+        return "Recovered your draft as a new chat because the original conversation was deleted. Review before sending.";
+    },
+  );
   const [micOpen, setMicOpen] = useState(false);
   const [enableVAD, setEnableVAD] = useState(false);
   const [messageHistoryOpen, setMessageHistoryOpen] = useState(false);
@@ -103,8 +153,14 @@ export const useCompletion = () => {
   } | null>(null);
   const selectionVersion = useRef(0);
 
-  const setInput = useCallback((value: string) => {
-    setState((prev) => ({ ...prev, input: value }));
+  const setInput = useCallback((value: string, insertedPrompt?: string) => {
+    setState((prev) => ({
+      ...prev,
+      input: value,
+      pinnedPrompt: insertedPrompt
+        ? [insertedPrompt, prev.pinnedPrompt].filter(Boolean).join("\n\n")
+        : editedPromptPrefix(prev.input, value, prev.pinnedPrompt ?? ""),
+    }));
   }, []);
 
   const setResponse = useCallback((value: string) => {
@@ -161,6 +217,12 @@ export const useCompletion = () => {
         response: "",
       }));
       try {
+        await flushRecovery({
+          input,
+          attachedFiles: state.attachedFiles,
+          pinnedPrompt: state.pinnedPrompt,
+          conversationId: state.currentConversationId,
+        });
         const provider = allAiProviders.find(
           (p) => p.id === selectedAIProvider.provider,
         );
@@ -177,6 +239,7 @@ export const useCompletion = () => {
           setState((prev) => ({ ...prev, response: fullResponse }));
         else {
           for await (const chunk of fetchAIResponse({
+            onContextUpdate: setContextNotice,
             provider,
             selectedProvider: selectedAIProvider,
             history: [...state.conversationHistory].sort(
@@ -202,7 +265,12 @@ export const useCompletion = () => {
         );
         if (!current()) return;
         pendingTurn.current = null;
-        setState((prev) => ({ ...prev, input: "", attachedFiles: [] }));
+        setState((prev) => ({
+          ...prev,
+          input: "",
+          pinnedPrompt: "",
+          attachedFiles: [],
+        }));
         inputRef.current?.focus();
       } catch (error) {
         if (current())
@@ -219,6 +287,7 @@ export const useCompletion = () => {
     },
     [
       state.input,
+      state.pinnedPrompt,
       state.attachedFiles,
       state.currentConversationId,
       state.conversationHistory,
@@ -242,9 +311,12 @@ export const useCompletion = () => {
       return;
     }
     cancel();
+    dismissRecovery();
+    setContextNotice(null);
     setState((prev) => ({
       ...prev,
       input: "",
+      pinnedPrompt: "",
       response: "",
       error: null,
       attachedFiles: [],
@@ -271,12 +343,15 @@ export const useCompletion = () => {
     selectionVersion.current++;
     cancel();
     pendingTurn.current = null;
+    dismissRecovery();
+    setContextNotice(null);
     setState((prev) => ({
       ...prev,
       attachedFiles: [],
       currentConversationId: conversation.id,
       conversationHistory: conversation.messages,
       input: "",
+      pinnedPrompt: "",
       response: "",
       error: null,
       isLoading: false,
@@ -287,11 +362,14 @@ export const useCompletion = () => {
     selectionVersion.current++;
     cancel();
     pendingTurn.current = null;
+    dismissRecovery();
+    setContextNotice(null);
     setState((prev) => ({
       ...prev,
       currentConversationId: null,
       conversationHistory: [],
       input: "",
+      pinnedPrompt: "",
       response: "",
       error: null,
       isLoading: false,
@@ -321,6 +399,10 @@ export const useCompletion = () => {
         id: generateMessageId("user", timestamp),
         role: "user",
         content: userMessage,
+        pinnedPrompt:
+          state.pinnedPrompt && userMessage.startsWith(state.pinnedPrompt)
+            ? state.pinnedPrompt
+            : "",
         attachedFiles,
         timestamp,
       };
@@ -399,7 +481,11 @@ export const useCompletion = () => {
         );
       }
     },
-    [state.currentConversationId, state.conversationHistory],
+    [
+      state.currentConversationId,
+      state.conversationHistory,
+      state.pinnedPrompt,
+    ],
   );
 
   // Listen for conversation events from the main ChatHistory component
@@ -554,6 +640,7 @@ export const useCompletion = () => {
               .map((msg) => ({
                 role: msg.role,
                 content: msg.content,
+                pinnedPrompt: msg.pinnedPrompt,
                 attachedFiles: msg.attachedFiles,
               }));
 
@@ -584,13 +671,21 @@ export const useCompletion = () => {
             setState((prev) => ({
               ...prev,
               input: prompt,
+              pinnedPrompt: "",
               isLoading: true,
               error: null,
               response: "",
             }));
 
             // Use the fetchAIResponse function with image and signal
+            await flushRecovery({
+              input: prompt,
+              attachedFiles: [...state.attachedFiles, attachedFile],
+              pinnedPrompt: undefined,
+              conversationId: state.currentConversationId,
+            });
             for await (const chunk of fetchAIResponse({
+              onContextUpdate: setContextNotice,
               provider: useHostedAPI ? undefined : provider,
               selectedProvider: selectedAIProvider,
               history: messageHistory,
@@ -635,6 +730,7 @@ export const useCompletion = () => {
               setState((prev) => ({
                 ...prev,
                 input: "",
+                pinnedPrompt: "",
                 attachedFiles: [],
               }));
             }
@@ -743,6 +839,7 @@ export const useCompletion = () => {
     state.isLoading ||
     state.response !== "" ||
     state.error !== null ||
+    !!recoveryNotice ||
     keepEngaged;
 
   useEffect(() => {
@@ -991,6 +1088,8 @@ export const useCompletion = () => {
   ]);
 
   return {
+    recoveryNotice,
+    contextNotice,
     input: state.input,
     setInput,
     response: state.response,

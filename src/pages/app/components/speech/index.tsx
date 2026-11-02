@@ -1,3 +1,4 @@
+import { ContextNotice } from "@/components/ContextNotice";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import {
   Button,
@@ -76,13 +77,15 @@ export const SystemAudio = (props: useSystemAudioType) => {
   const screenshotFiles = useMemo(
     () =>
       screenshotImage
-        ? [{
-            id: "system-audio-screenshot",
-            name: "Screenshot",
-            type: "image/png",
-            base64: screenshotImage,
-            size: screenshotImage.length,
-          }]
+        ? [
+            {
+              id: "system-audio-screenshot",
+              name: "Screenshot",
+              type: "image/png",
+              base64: screenshotImage,
+              size: screenshotImage.length,
+            },
+          ]
         : [],
     [screenshotImage],
   );
@@ -323,6 +326,12 @@ export const SystemAudio = (props: useSystemAudioType) => {
                   </div>
                 )}
 
+                {props.recoveryNotice && (
+                  <p role="status" className="text-xs">
+                    {props.recoveryNotice}
+                  </p>
+                )}
+                <ContextNotice notice={props.contextNotice} />
                 {/* Error Display */}
                 {error && !setupRequired && (
                   <div className="flex items-start gap-2 p-2.5 rounded-none bg-red-50 border border-red-200">

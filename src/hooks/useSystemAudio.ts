@@ -1,4 +1,8 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useDraftRecovery } from "./useDraftRecovery";
+import { readRecovery, writeRecovery } from "@/lib/storage/draft-recovery";
+import { getConversationById } from "@/lib/database/chat-history.action";
+import type { ContextNotice } from "@/lib/functions/context-budget";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useWindowResize, useGlobalShortcuts } from ".";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -44,11 +48,12 @@ const DEFAULT_VAD_CONFIG: VadConfig = {
 interface ManualAudioDraft {
   recording_id: string;
   audio_base64: string;
-  reason: "requested" | "limit" | "ended";
+  reason: "requested" | "limit" | "ended" | "recovered";
 }
 
 // Chat message interface (reusing from useCompletion)
 interface ChatMessage {
+  pinnedPrompt?: string;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -70,6 +75,9 @@ export type useSystemAudioType = ReturnType<typeof useSystemAudio>;
 export function useSystemAudio() {
   const { resizeWindow } = useWindowResize();
   const globalShortcuts = useGlobalShortcuts();
+  const [contextNotice, setContextNotice] = useState<ContextNotice | null>(
+    null,
+  );
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -170,6 +178,11 @@ export function useSystemAudio() {
             manualSessionRef.current = null;
             manualDraftRef.current = null;
             setManualDraft(null);
+            void writeRecovery("audio-recording", null).catch(() =>
+              setError(
+                "The recording was sent, but its recovery file could not be removed.",
+              ),
+            );
           } else {
             session.sendRequested = false;
             session.submitting = false;
@@ -197,6 +210,76 @@ export function useSystemAudio() {
     allAiProviders,
     selectedAudioDevices,
   } = useApp();
+  const recoverySnapshot = useMemo(
+    () =>
+      contextContent || screenshotImage || capturing || manualDraft
+        ? {
+            contextContent,
+            screenshotImage,
+            conversationId: conversation.id,
+            manualDraft,
+            recordingId:
+              manualDraft?.recording_id ?? manualSessionRef.current?.id,
+          }
+        : null,
+    [
+      contextContent,
+      screenshotImage,
+      capturing,
+      manualDraft,
+      conversation.id,
+      isRecordingInContinuousMode,
+    ],
+  );
+  const { recoveryNotice, flushRecovery, dismissRecovery } = useDraftRecovery(
+    "audio",
+    recoverySnapshot,
+    async (draft, isCurrent) => {
+      if (typeof draft.contextContent !== "string")
+        throw new Error("Invalid saved audio draft");
+      const checkpoint =
+        await readRecovery<ManualAudioDraft>("audio-recording");
+      const held =
+        checkpoint && checkpoint.payload.recording_id === draft.recordingId
+          ? checkpoint.payload
+          : draft.manualDraft;
+      const previous = draft.conversationId
+        ? await getConversationById(draft.conversationId)
+        : null;
+      if (!isCurrent()) return false;
+      const recoveredConversation = previous ?? {
+        id: draft.conversationId || generateConversationId("sysaudio"),
+        title: "",
+        messages: [],
+        createdAt: Date.now(),
+        updatedAt: 0,
+      };
+      conversationRef.current = recoveredConversation;
+      setConversation(recoveredConversation);
+      setContextContent(draft.contextContent);
+      setScreenshotImage(draft.screenshotImage);
+      if (held?.recording_id && held.audio_base64) {
+        const restored: ManualAudioDraft = { ...held, reason: "recovered" };
+        manualDraftRef.current = restored;
+        setManualDraft(restored);
+        manualSessionRef.current = {
+          id: restored.recording_id,
+          epoch: captureEpoch.current,
+          sendRequested: false,
+          submitting: false,
+        };
+        capturingRef.current = true;
+        setCapturing(true);
+        setIsContinuousMode(true);
+        vadModeRef.current = false;
+        setVadConfig((current) => ({ ...current, enabled: false }));
+      }
+      setIsPopoverOpen(true);
+    },
+  );
+  useEffect(() => {
+    if (recoveryNotice) setIsPopoverOpen(true);
+  }, [recoveryNotice]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
@@ -269,6 +352,7 @@ export function useSystemAudio() {
       register<string>("continuous-recording-stopped", (id) => {
         if (current(id)) setIsRecordingInContinuousMode(false);
       }),
+      register<string>("recovery-error", (message) => setError(message)),
       register<ManualAudioDraft>("manual-audio-ready", (draft) => {
         if (!current(draft.recording_id)) return;
         manualDraftRef.current = draft;
@@ -372,7 +456,12 @@ export function useSystemAudio() {
     }
 
     const previousMessages = updatedMessages.map((msg) => {
-      return { role: msg.role, content: msg.content };
+      return {
+        role: msg.role,
+        content: msg.content,
+        pinnedPrompt: msg.pinnedPrompt,
+        attachedFiles: msg.attachedFiles,
+      };
     });
 
     await processWithAI(action, contextContent, previousMessages);
@@ -401,6 +490,14 @@ export function useSystemAudio() {
     setError("");
     setIsRecordingInContinuousMode(true);
     try {
+      await writeRecovery("audio-recording", null);
+      await writeRecovery("audio", {
+        contextContent,
+        screenshotImage,
+        conversationId: conversationRef.current.id,
+        manualDraft: null,
+        recordingId: id,
+      });
       await invoke("stop_system_audio_capture");
       if (epoch !== captureEpoch.current || manualSessionRef.current?.id !== id)
         return;
@@ -427,9 +524,16 @@ export function useSystemAudio() {
     } finally {
       manualStartingRef.current = false;
     }
-  }, [vadConfig, selectedAudioDevices.output.id]);
+  }, [
+    vadConfig,
+    selectedAudioDevices.output.id,
+    contextContent,
+    screenshotImage,
+  ]);
 
   const ignoreContinuousRecording = useCallback(async () => {
+    dismissRecovery();
+    manualStartingRef.current = true;
     manualSessionRef.current = null;
     manualDraftRef.current = null;
     setManualDraft(null);
@@ -438,8 +542,11 @@ export function useSystemAudio() {
     setIsProcessing(false);
     try {
       await invoke("stop_system_audio_capture");
+      await writeRecovery("audio-recording", null);
     } catch (e) {
       setError(`Failed to discard recording: ${String(e)}`);
+    } finally {
+      manualStartingRef.current = false;
     }
   }, []);
 
@@ -516,6 +623,7 @@ export function useSystemAudio() {
 
         try {
           for await (const chunk of fetchAIResponse({
+            onContextUpdate: setContextNotice,
             provider: useHostedAPI ? undefined : provider,
             selectedProvider: selectedAIProvider,
             history: previousMessages,
@@ -551,6 +659,7 @@ export function useSystemAudio() {
                 id: generateMessageId("user", timestamp),
                 role: "user" as const,
                 content: userMessage,
+                pinnedPrompt: prompt.trim() || undefined,
                 attachedFiles: screenshotImage
                   ? [
                       {
@@ -631,6 +740,7 @@ export function useSystemAudio() {
         conversationRef.current.messages.map((m) => ({
           role: m.role,
           content: m.content,
+          pinnedPrompt: m.pinnedPrompt,
           attachedFiles: m.attachedFiles,
         })),
       );
@@ -704,6 +814,7 @@ export function useSystemAudio() {
 
   const stopCapture = useCallback(async () => {
     try {
+      let recoveryError = "";
       captureEpoch.current++;
       manualSessionRef.current = null;
       manualDraftRef.current = null;
@@ -717,6 +828,10 @@ export function useSystemAudio() {
 
       // Stop the audio capture
       await invoke<string>("stop_system_audio_capture");
+      await writeRecovery("audio-recording", null).catch(() => {
+        recoveryError =
+          "Capture stopped, but the recording recovery file could not be removed.";
+      });
 
       // Reset ALL states
       setCapturing(false);
@@ -727,8 +842,8 @@ export function useSystemAudio() {
       setRecordingProgress(0);
       setLastTranscription("");
       setLastAIResponse("");
-      setError("");
-      setIsPopoverOpen(false);
+      setError(recoveryError);
+      setIsPopoverOpen(!!recoveryError);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       setError(`Failed to stop capture: ${errorMessage}`);
@@ -744,7 +859,9 @@ export function useSystemAudio() {
       session.epoch !== captureEpoch.current
     )
       return;
+    dismissRecovery();
     session.sendRequested = true;
+    void flushRecovery();
     if (manualDraftRef.current) {
       submitManualDraft(manualDraftRef.current);
       return;
@@ -823,6 +940,11 @@ export function useSystemAudio() {
   }, []);
 
   const startNewConversation = () => {
+    dismissRecovery();
+    setContextNotice(null);
+    void writeRecovery("audio-recording", null).catch(() =>
+      setError("Could not clear the old recording recovery file."),
+    );
     captureEpoch.current++;
     completedAudioTurn.current = null;
     transcribedAudio.current = null;
@@ -873,6 +995,7 @@ export function useSystemAudio() {
           setRecordingProgress(0);
           setError("");
           const epoch = captureEpoch.current;
+          await writeRecovery("audio-recording", null);
           await invoke("stop_system_audio_capture");
           await invoke("update_vad_config", { config });
           if (
@@ -990,6 +1113,8 @@ export function useSystemAudio() {
   ]);
 
   return {
+    contextNotice,
+    recoveryNotice,
     manualDraft,
     screenshotImage,
     setScreenshotImage,

@@ -1,3 +1,4 @@
+import { ContextNotice } from "@/components/ContextNotice";
 import { Loader2, XIcon } from "lucide-react";
 import {
   Popover,
@@ -32,6 +33,9 @@ export const Input = ({
   messageHistoryOpen,
   setMessageHistoryOpen,
   error,
+  contextNotice,
+  recoveryNotice,
+  submit,
   response,
   cancel,
   scrollAreaRef,
@@ -164,8 +168,8 @@ export const Input = ({
                   isLoading
                     ? "Cancel loading"
                     : keepEngaged
-                    ? "Close and start new conversation"
-                    : "Clear conversation"
+                      ? "Close and start new conversation"
+                      : "Clear conversation"
                 }
               >
                 <XIcon />
@@ -175,9 +179,22 @@ export const Input = ({
 
           <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-7rem)]">
             <div className="p-4">
+              {recoveryNotice && (
+                <p role="status" className="text-xs px-2 py-1">
+                  {recoveryNotice}
+                </p>
+              )}
+              <ContextNotice notice={contextNotice} />
               {error && (
                 <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-none text-sm text-destructive">
                   <strong>Error:</strong> {error}
+                  <button
+                    className="ml-2 underline"
+                    disabled={isLoading}
+                    onClick={() => submit()}
+                  >
+                    Retry
+                  </button>
                 </div>
               )}
               {isLoading && (
@@ -210,7 +227,9 @@ export const Input = ({
                           }`}
                         >
                           <div className="flex items-center gap-2 mb-2">
-                            <span className={`text-xs font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}>
+                            <span
+                              className={`text-xs font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}
+                            >
                               {message.role === "user" ? "You" : modelId}
                             </span>
                             <span className="text-xs text-muted-foreground">
@@ -219,14 +238,17 @@ export const Input = ({
                                 {
                                   hour: "2-digit",
                                   minute: "2-digit",
-                                }
+                                },
                               )}
                             </span>
                           </div>
                           <Markdown>{message.content}</Markdown>
                           {message.role === "user" && (
                             <ConversationImages
-                              files={imagesByMessage[message.id] ?? message.attachedFiles}
+                              files={
+                                imagesByMessage[message.id] ??
+                                message.attachedFiles
+                              }
                             />
                           )}
                         </div>

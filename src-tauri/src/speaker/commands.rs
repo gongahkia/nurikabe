@@ -293,6 +293,9 @@ async fn run_continuous_capture(
     config: VadConfig,
     recording_id: String,
 ) {
+    crate::draft_store::begin_recording(&recording_id);
+    let mut checkpoint_task: Option<tokio::task::JoinHandle<()>> = None;
+    let mut last_checkpoint = Instant::now();
     let mut stream = stream;
     let max_samples = (sr as u64 * config.max_recording_duration_secs) as usize;
     let mut audio_buffer = Vec::with_capacity(max_samples);
@@ -326,6 +329,17 @@ async fn run_continuous_capture(
                 Some(sample) => {
                     audio_buffer.push(sample);
                     if audio_buffer.len() % sr as usize == 0 {
+                        if last_checkpoint.elapsed() >= Duration::from_secs(10) && checkpoint_task.as_ref().map(|t| t.is_finished()).unwrap_or(true) {
+                            last_checkpoint = Instant::now();
+                            let samples = audio_buffer.clone();
+                            let checkpoint_app = app.clone();
+                            let checkpoint_id = recording_id.clone();
+                            checkpoint_task = Some(tokio::task::spawn_blocking(move || {
+                                match samples_to_wav_b64(sr, &samples).and_then(|audio| crate::draft_store::checkpoint(&checkpoint_app, &checkpoint_id, &audio, "recovered")) {
+                                    Ok(_) => {}, Err(error) => { let _ = checkpoint_app.emit("recovery-error", format!("Recording recovery checkpoint failed: {error}")); }
+                                }
+                            }));
+                        }
                         let _ = app.emit("recording-progress", serde_json::json!({"recording_id": recording_id, "seconds": start_time.elapsed().as_secs()}));
                     }
                     if audio_buffer.len() >= max_samples { break "limit"; }
@@ -344,10 +358,21 @@ async fn run_continuous_capture(
         );
         return;
     }
+    if let Some(task) = checkpoint_task {
+        let _ = task.await;
+    }
     let cleaned = apply_noise_gate(&audio_buffer, config.noise_gate_threshold);
     let cleaned = normalize_audio_level(&cleaned, 0.1);
     match samples_to_wav_b64(sr, &cleaned) {
         Ok(audio_base64) => {
+            if let Err(error) =
+                crate::draft_store::checkpoint(&app, &recording_id, &audio_base64, reason)
+            {
+                let _ = app.emit(
+                    "recovery-error",
+                    format!("Recording recovery could not be saved: {error}"),
+                );
+            }
             let _ = app.emit(
                 "manual-audio-ready",
                 ManualAudioReady {

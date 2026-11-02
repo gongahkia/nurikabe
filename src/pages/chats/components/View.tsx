@@ -1,3 +1,4 @@
+import { ContextNotice } from "@/components/ContextNotice";
 import {
   Badge,
   Card,
@@ -55,7 +56,7 @@ const View = () => {
   const completion = useChatCompletion(
     conversationId as string,
     messages,
-    setMessages
+    setMessages,
   );
 
   useEffect(() => {
@@ -66,7 +67,9 @@ const View = () => {
       if (!cancelled) setMessages(conversation || null);
     };
     getMessages().catch(console.error);
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [conversationId]);
 
   useEffect(() => {
@@ -202,7 +205,9 @@ const View = () => {
                       }`}
                     >
                       <Markdown>{message.content}</Markdown>
-                      {isUser && <ConversationImages files={message.attachedFiles} />}
+                      {isUser && (
+                        <ConversationImages files={message.attachedFiles} />
+                      )}
                     </Card>
                     <Badge
                       variant="outline"
@@ -230,12 +235,33 @@ const View = () => {
         </div>
       )}
 
+      {completion.partialResponse && (
+        <div className="border p-3 max-h-72 overflow-auto">
+          <p className="text-xs text-destructive">
+            Unfinished answer — not saved
+          </p>
+          <Markdown>{completion.partialResponse}</Markdown>
+        </div>
+      )}
       {/* Sticky Footer Input */}
       <div className="absolute bottom-0 left-0 right-0 bg-background/10 backdrop-blur-none">
+        {completion.recoveryNotice && (
+          <p role="status" className="px-4 text-xs">
+            {completion.recoveryNotice}
+          </p>
+        )}
+        <ContextNotice notice={completion.contextNotice} />
         {completion.error && (
           <div className="px-4 pt-3 pb-0">
             <div className="p-2 bg-destructive/10 border border-destructive/20 rounded-none text-sm text-destructive">
               <strong>Error:</strong> {completion.error}
+              <button
+                className="ml-2 underline"
+                disabled={completion.isLoading}
+                onClick={() => completion.submit()}
+              >
+                Retry
+              </button>
             </div>
           </div>
         )}

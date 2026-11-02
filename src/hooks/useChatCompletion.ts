@@ -1,4 +1,7 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useDraftRecovery } from "./useDraftRecovery";
+import type { ContextNotice } from "@/lib/functions/context-budget";
+import { editedPromptPrefix } from "@/lib/functions/prompt-prefix";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useApp } from "@/contexts";
 import { MAX_FILES } from "@/config";
 import {
@@ -23,6 +26,7 @@ interface AttachedFile {
 }
 
 interface ChatMessage {
+  pinnedPrompt?: string;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -39,6 +43,8 @@ interface ChatConversation {
 }
 
 interface ChatCompletionState {
+  draftConversationId: string;
+  pinnedPrompt?: string;
   input: string;
   isLoading: boolean;
   error: string | null;
@@ -61,13 +67,54 @@ export const useChatCompletion = (
     localFeaturesEnabled,
   } = useApp();
 
+  const [contextNotice, setContextNotice] = useState<ContextNotice | null>(
+    null,
+  );
   const [state, setState] = useState<ChatCompletionState>({
+    draftConversationId: conversationId,
     input: "",
     isLoading: false,
     error: null,
     attachedFiles: [],
   });
 
+  const [partialResponse, setPartialResponse] = useState("");
+  const recoverySnapshot = useMemo(
+    () =>
+      state.draftConversationId === conversationId &&
+      (state.input || state.attachedFiles.length)
+        ? {
+            input: state.input,
+            attachedFiles: state.attachedFiles,
+            pinnedPrompt: state.pinnedPrompt,
+          }
+        : null,
+    [
+      state.input,
+      state.attachedFiles,
+      state.pinnedPrompt,
+      state.draftConversationId,
+      conversationId,
+    ],
+  );
+  const { recoveryNotice, flushRecovery } = useDraftRecovery(
+    `chat-${conversationId}`,
+    recoverySnapshot,
+    (draft) => {
+      if (
+        typeof draft.input !== "string" ||
+        !Array.isArray(draft.attachedFiles)
+      )
+        throw new Error("Invalid saved draft");
+      setState((prev) => ({
+        ...prev,
+        draftConversationId: conversationId,
+        input: draft.input,
+        attachedFiles: draft.attachedFiles,
+        pinnedPrompt: draft.pinnedPrompt,
+      }));
+    },
+  );
   const [micOpen, setMicOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isFilesPopoverOpen, setIsFilesPopoverOpen] = useState(false);
@@ -86,8 +133,17 @@ export const useChatCompletion = (
     base: ChatConversation | null;
   } | null>(null);
   useEffect(() => {
+    setPartialResponse("");
+    setContextNotice(null);
     pendingTurn.current = null;
-    setState({ input: "", attachedFiles: [], error: null, isLoading: false });
+    setState({
+      draftConversationId: conversationId,
+      input: "",
+      pinnedPrompt: "",
+      attachedFiles: [],
+      error: null,
+      isLoading: false,
+    });
     return () => {
       abortControllerRef.current?.abort();
       currentRequestIdRef.current = null;
@@ -109,8 +165,14 @@ export const useChatCompletion = (
     }
   };
 
-  const setInput = useCallback((value: string) => {
-    setState((prev) => ({ ...prev, input: value }));
+  const setInput = useCallback((value: string, insertedPrompt?: string) => {
+    setState((prev) => ({
+      ...prev,
+      input: value,
+      pinnedPrompt: insertedPrompt
+        ? [insertedPrompt, prev.pinnedPrompt].filter(Boolean).join("\n\n")
+        : editedPromptPrefix(prev.input, value, prev.pinnedPrompt ?? ""),
+    }));
   }, []);
 
   const addFile = useCallback(async (file: File) => {
@@ -167,7 +229,14 @@ export const useChatCompletion = (
         isLoading: true,
         error: null,
       }));
+      await flushRecovery({
+        input,
+        attachedFiles: files,
+        pinnedPrompt: state.pinnedPrompt,
+      });
       let completed = false;
+      let partial = "";
+      setPartialResponse("");
       try {
         let conversation =
           cached?.input === input &&
@@ -185,6 +254,10 @@ export const useChatCompletion = (
             id: generateMessageId("user", timestamp),
             role: "user",
             content: input,
+            pinnedPrompt:
+              state.pinnedPrompt && input.startsWith(state.pinnedPrompt)
+                ? state.pinnedPrompt
+                : "",
             attachedFiles: files,
             timestamp,
           };
@@ -198,6 +271,7 @@ export const useChatCompletion = (
             (a, b) => a.timestamp - b.timestamp,
           );
           for await (const chunk of fetchAIResponse({
+            onContextUpdate: setContextNotice,
             provider,
             selectedProvider: selectedAIProvider,
             history,
@@ -209,6 +283,7 @@ export const useChatCompletion = (
           })) {
             if (!current()) return;
             assistantMsg.content += chunk;
+            partial = assistantMsg.content;
             setMessages({
               id: conversationId,
               title: base?.title || generateConversationTitle(input),
@@ -234,11 +309,19 @@ export const useChatCompletion = (
         if (!current()) return;
         setMessages(conversation);
         pendingTurn.current = null;
-        setState((prev) => ({ ...prev, input: "", attachedFiles: [] }));
+        setState((prev) => ({
+          ...prev,
+          input: "",
+          pinnedPrompt: "",
+          attachedFiles: [],
+        }));
         inputRef.current?.focus();
       } catch (error) {
         if (current()) {
-          if (!completed) setMessages(base);
+          if (!completed) {
+            setMessages(base);
+            setPartialResponse(partial);
+          }
           setState((prev) => ({
             ...prev,
             error: completed
@@ -257,6 +340,7 @@ export const useChatCompletion = (
     },
     [
       state.input,
+      state.pinnedPrompt,
       state.attachedFiles,
       messages,
       conversationId,
@@ -570,6 +654,9 @@ export const useChatCompletion = (
   }, []);
 
   return {
+    recoveryNotice,
+    contextNotice,
+    partialResponse,
     input: state.input,
     setInput,
     isLoading: state.isLoading,

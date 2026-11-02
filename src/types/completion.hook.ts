@@ -23,7 +23,9 @@ export interface UseCompletionReturn {
   /** Current input text value */
   input: string;
   /** Function to update the input text */
-  setInput: (value: string) => void;
+  setInput: (value: string, insertedPrompt?: string) => void;
+  recoveryNotice: string;
+  contextNotice: import("@/lib/functions/context-budget").ContextNotice | null;
 
   // Response management
   /** Current AI response text */

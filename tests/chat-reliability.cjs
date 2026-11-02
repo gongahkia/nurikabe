@@ -49,6 +49,25 @@ const prompts = [
         unregisterCallback: (id) => delete callbacks[id],
         invoke: async (cmd, args = {}) => {
           window.calls.push({ cmd, args });
+          if (cmd === "load_recovery_draft")
+            return JSON.parse(
+              localStorage.getItem("test-draft-" + args.key) || "null",
+            );
+          if (cmd === "save_recovery_draft") {
+            localStorage.setItem(
+              "test-draft-" + args.key,
+              JSON.stringify({
+                version: 1,
+                savedAt: Date.now(),
+                payload: args.payload,
+              }),
+            );
+            return null;
+          }
+          if (cmd === "delete_recovery_draft") {
+            localStorage.removeItem("test-draft-" + args.key);
+            return null;
+          }
           if (cmd === "plugin:event|listen") {
             events[args.event] = args.handler;
             return nextId++;
@@ -90,7 +109,10 @@ const prompts = [
                 (message) => ({
                   ...message,
                   conversation_id: window.savedConversation.id,
-                  attached_files: null,
+                  attached_files: message.attachedFiles
+                    ? JSON.stringify(message.attachedFiles)
+                    : null,
+                  pinned_prompt: message.pinnedPrompt,
                 }),
               );
             }
@@ -180,14 +202,11 @@ const prompts = [
       page.waitForFunction(() => !document.querySelector("textarea").disabled);
     await page.goto("http://127.0.0.1:1420/");
     await input().fill("First question");
-    await page
-      .locator("input[type=file]")
-      .first()
-      .setInputFiles({
-        name: "screen.png",
-        mimeType: "image/png",
-        buffer: png,
-      });
+    await page.locator("input[type=file]").first().setInputFiles({
+      name: "screen.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
     await page.waitForFunction(() => document.body.innerText.includes("1"));
     await page.evaluate(() => (window.failSave = true));
     await input().press("Enter");
@@ -281,14 +300,11 @@ const prompts = [
     await page.goto("http://127.0.0.1:1420/chats/view/fixture-chat");
     const editor = () => page.getByPlaceholder("Type a message...");
     await editor().fill("Editor draft");
-    await page
-      .locator("input[type=file]")
-      .first()
-      .setInputFiles({
-        name: "screen.png",
-        mimeType: "image/png",
-        buffer: png,
-      });
+    await page.locator("input[type=file]").first().setInputFiles({
+      name: "screen.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
     await page.evaluate(() => (window.failSave = true));
     await editor().press("Enter");
     await page.getByText(/Your draft is preserved/).waitFor();

@@ -4,7 +4,7 @@ import { MicIcon, StopCircleIcon, XIcon, Loader2 } from "lucide-react";
 interface RecordingPanelProps {
   isVadMode: boolean;
   isRecording: boolean;
-  draftReason?: "requested" | "limit" | "ended";
+  draftReason?: "requested" | "limit" | "ended" | "recovered";
   isProcessing: boolean;
   isAIProcessing: boolean;
   recordingProgress: number;
@@ -82,9 +82,11 @@ export const RecordingPanel = ({
 
               <p className="text-xs text-muted-foreground" role="status">
                 {hasDraft
-                  ? draftReason === "limit"
-                    ? "Recording limit reached. Nothing has been sent; send or discard this recording."
-                    : "Recording ready. Send when you want an answer."
+                  ? draftReason === "recovered"
+                    ? "Recovered recording. Review context, then send or discard; nothing has been sent."
+                    : draftReason === "limit"
+                      ? "Recording limit reached. Nothing has been sent; send or discard this recording."
+                      : "Recording ready. Send when you want an answer."
                   : isRecording
                     ? "Recording the whole question. Waiting for you to send."
                     : "Record first, then send the whole question once."}
