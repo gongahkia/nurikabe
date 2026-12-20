@@ -1,76 +1,59 @@
 import { ContextNotice } from "@/components/ContextNotice";
-import { Loader2, XIcon } from "lucide-react";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Button,
-  ScrollArea,
-  Markdown,
-  Switch,
-  CopyButton,
-} from "@/components";
-import { UseCompletionReturn } from "@/types";
+import { PencilIcon, RotateCcwIcon, SquareIcon } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { Popover, PopoverContent, PopoverTrigger, Button, ScrollArea, Markdown, CopyButton } from "@/components";
+import { ChatMessage, UseCompletionReturn } from "@/types";
 import { useApp } from "@/contexts";
 import { MessageHistory } from "./MessageHistory";
 import { PromptInput } from "@/components/PromptInput";
-import {
-  ConversationImages,
-  useConversationImages,
-} from "@/components/ConversationImages";
+import { ConversationImages, useConversationImages } from "@/components/ConversationImages";
+
+const Actions = ({ children }: { children: React.ReactNode }) => ( // shown on hover/focus, like most chat apps
+  <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">{children}</div>
+);
 
 export const Input = ({
-  isPopoverOpen,
-  isLoading,
-  reset,
-  input,
-  setInput,
-  handleKeyPress,
-  handlePaste,
-  currentConversationId,
-  conversationHistory,
-  startNewConversation,
-  messageHistoryOpen,
-  setMessageHistoryOpen,
-  error,
-  contextNotice,
-  recoveryNotice,
-  submit,
-  response,
-  cancel,
-  scrollAreaRef,
-  inputRef,
-  isHidden,
-  keepEngaged,
-  setKeepEngaged,
-  attachedFiles,
-  isPromptPickerOpen,
-  setIsPromptPickerOpen,
+  isPopoverOpen, isLoading, reset, input, setInput, handleKeyPress, handlePaste, currentConversationId, conversationHistory,
+  startNewConversation, messageHistoryOpen, setMessageHistoryOpen, error, contextNotice, recoveryNotice, submit, response,
+  cancel, scrollAreaRef, inputRef, isHidden, attachedFiles, isPromptPickerOpen, setIsPromptPickerOpen,
 }: UseCompletionReturn & { isHidden: boolean }) => {
-  const { selectedAIProvider } = useApp();
-  const modelId = selectedAIProvider.variables.model?.trim() || "AI";
-  const imagesByMessage = useConversationImages(
-    currentConversationId,
-    conversationHistory,
-    attachedFiles,
-    isLoading,
+  const { selectedAIProvider, allAiProviders } = useApp();
+  const provider = allAiProviders.find((p) => p.id === selectedAIProvider.provider);
+  const needsSetup = !provider || (!provider.cli && !selectedAIProvider.variables.model?.trim());
+  const imagesByMessage = useConversationImages(currentConversationId, conversationHistory, attachedFiles, isLoading);
+  const thread = [...conversationHistory].filter((m) => m.role !== "system").sort((a, b) => a.timestamp - b.timestamp);
+  const lastUser = [...thread].reverse().find((m) => m.role === "user");
+  const hasThread = !!currentConversationId && thread.length > 0;
+  const focusInput = (text?: string) => { if (text !== undefined) setInput(text); setTimeout(() => inputRef?.current?.focus(), 50); };
+
+  const UserBubble = ({ m, pending }: { m: Pick<ChatMessage, "content" | "id">; pending?: boolean }) => (
+    <div className={`group flex flex-col items-end gap-0.5 self-end max-w-[80%] ${pending ? "nk-enter" : ""}`}>
+      <div className="rounded-xl border bg-background px-3 py-1.5 text-sm whitespace-pre-wrap">{m.content}</div>
+      <ConversationImages files={pending ? attachedFiles : imagesByMessage[m.id] ?? (m as ChatMessage).attachedFiles} />
+      {!pending && <Actions>
+        <CopyButton content={m.content} />
+        <Button variant="ghost" size="icon" className="size-6" title="Edit" aria-label="Edit question" onClick={() => focusInput(m.content)}><PencilIcon className="size-3.5" /></Button>
+      </Actions>}
+    </div>
+  );
+  const Answer = ({ content, last }: { content: string; last?: boolean }) => (
+    <div className="group flex flex-col gap-0.5">
+      <Markdown>{content}</Markdown>
+      <Actions>
+        <CopyButton content={content} />
+        {last && lastUser && <Button variant="ghost" size="icon" className="size-6" title="Retry" aria-label="Retry answer" disabled={isLoading} onClick={() => submit(lastUser.content)}><RotateCcwIcon className="size-3.5" /></Button>}
+      </Actions>
+    </div>
   );
 
   return (
     <div className="relative flex-1">
-      <Popover
-        open={isPopoverOpen}
-        onOpenChange={(open) => {
-          if (!open && !isLoading && !keepEngaged && !isPromptPickerOpen) {
-            reset();
-          }
-        }}
-      >
-        <PopoverTrigger asChild className="!border-none !bg-transparent">
+      <Popover open={isPopoverOpen} onOpenChange={(open) => { if (!open && !isLoading && !isPromptPickerOpen) reset(); }}>
+        <PopoverTrigger asChild className="!border-none !bg-transparent" data-answer-trigger="">
           <div className="relative select-none">
             <PromptInput
               inputRef={inputRef}
-              placeholder="Ask me anything or @..."
+              placeholder={needsSetup ? "Connect an AI provider to start…" : hasThread ? "Ask a follow-up…" : "Ask me anything or @..."}
               value={input}
               onValueChange={setInput}
               onKeyDown={handleKeyPress}
@@ -78,183 +61,55 @@ export const Input = ({
               onPaste={handlePaste}
               disabled={isLoading || isHidden}
               rows={1}
-              className={`h-9 min-h-9 field-sizing-fixed resize-none bg-background py-1 ${
-                currentConversationId && conversationHistory.length > 0
-                  ? "pr-14"
-                  : "pr-2"
-              }`}
+              className={`h-9 min-h-9 field-sizing-fixed resize-none border-0 bg-transparent py-1 text-[15px] focus-visible:outline-none ${hasThread ? "pr-14" : "pr-2"}`}
             />
-
-            {/* Conversation thread indicator */}
-            {currentConversationId &&
-              conversationHistory.length > 0 &&
-              !isLoading && (
-                <div className="absolute select-none right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                  <MessageHistory
-                    conversationHistory={conversationHistory}
-                    imagesByMessage={imagesByMessage}
-                    currentConversationId={currentConversationId}
-                    onStartNewConversation={startNewConversation}
-                    messageHistoryOpen={messageHistoryOpen}
-                    setMessageHistoryOpen={setMessageHistoryOpen}
-                  />
-                </div>
-              )}
-
-            {/* Loading indicator */}
-            {isLoading && (
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 animate-pulse">
-                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            {hasThread && !isLoading && (
+              <div className="absolute select-none right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <MessageHistory conversationHistory={conversationHistory} imagesByMessage={imagesByMessage} currentConversationId={currentConversationId}
+                  onStartNewConversation={startNewConversation} messageHistoryOpen={messageHistoryOpen} setMessageHistoryOpen={setMessageHistoryOpen} />
               </div>
+            )}
+            {isLoading && (
+              <Button size="icon" variant="ghost" className="absolute right-1 top-1/2 size-7 -translate-y-1/2" title="Stop" aria-label="Stop answer" onClick={cancel}>
+                <SquareIcon className="size-3.5 fill-current" />
+              </Button>
             )}
           </div>
         </PopoverTrigger>
 
-        {/* Response Panel */}
-        <PopoverContent
-          align="end"
-          side="bottom"
-          className="w-screen p-0 border shadow-none overflow-hidden"
-          sideOffset={8}
-        >
-          <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
-            <div className="flex flex-row gap-1 items-center">
-              <h3 className="font-semibold text-xs select-none">
-                {keepEngaged ? "Conversation Mode" : "AI Response"}
-              </h3>
-              <div className="text-[10px] text-muted-foreground/70">
-                (Use arrow keys to scroll)
-              </div>
-            </div>
-            <div className="flex items-center gap-2 select-none">
-              <div className="flex flex-row items-center gap-2 mr-2">
-                <p className="text-[10px]">{`Toggle ${
-                  keepEngaged ? "AI response" : "conversation mode"
-                }`}</p>
-                <span className="text-[10px] text-muted-foreground/60 bg-muted/30 px-1 py-0 rounded-none border border-input/50">
-                  {navigator.platform.toLowerCase().includes("mac")
-                    ? "⌘"
-                    : "Ctrl"}{" "}
-                  + K
-                </span>
-                <Switch
-                  checked={keepEngaged}
-                  onCheckedChange={(checked) => {
-                    setKeepEngaged(checked);
-                    // Focus input after toggle
-                    setTimeout(() => {
-                      inputRef?.current?.focus();
-                    }, 100);
-                  }}
-                />
-              </div>
-              <CopyButton content={response} />
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => {
-                  if (isLoading) {
-                    cancel();
-                  } else if (keepEngaged) {
-                    // When keepEngaged is on, close everything and start new conversation
-                    setKeepEngaged(false);
-                    startNewConversation();
-                  } else {
-                    reset();
-                  }
-                }}
-                className="cursor-pointer"
-                title={
-                  isLoading
-                    ? "Cancel loading"
-                    : keepEngaged
-                      ? "Close and start new conversation"
-                      : "Clear conversation"
-                }
-              >
-                <XIcon />
-              </Button>
-            </div>
-          </div>
-
-          <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-7rem)]">
-            <div className="p-4">
-              {recoveryNotice && (
-                <p role="status" className="text-xs px-2 py-1">
-                  {recoveryNotice}
-                </p>
-              )}
+        <PopoverContent data-answer-panel="" align="end" side="bottom" sideOffset={9} className="w-screen p-0 border border-t-0 rounded-t-none rounded-b-xl bg-muted shadow-none overflow-hidden">
+          <ScrollArea ref={scrollAreaRef} className="max-h-[calc(100vh-4.5rem)] h-[calc(100vh-4.5rem)]">
+            <div className="flex flex-col gap-3 p-4 text-sm">
+              {recoveryNotice && <p role="status" className="text-xs">{recoveryNotice}</p>}
               <ContextNotice notice={contextNotice} />
-              {error && (
-                <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-none text-sm text-destructive">
-                  <strong>Error:</strong> {error}
-                  <button
-                    className="ml-2 underline"
-                    disabled={isLoading}
-                    onClick={() => submit()}
-                  >
-                    Retry
-                  </button>
+              {error && needsSetup ? (
+                <div className="nk-enter flex items-start gap-4">
+                  <div className="flex-1">
+                    <p className="mb-2 font-semibold">Finish setting up nurikabe</p>
+                    <ol className="list-decimal pl-5 leading-7 text-muted-foreground">
+                      <li>Connect an AI provider: an API key, or Claude Code / Codex</li>
+                      <li>Optional: prepare local Whisper for speech</li>
+                    </ol>
+                  </div>
+                  <Button onClick={() => invoke("open_dashboard")}>Open setup →</Button>
                 </div>
-              )}
-              {isLoading && (
-                <div className="flex items-center gap-2 my-4 text-muted-foreground animate-pulse select-none">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span className="text-sm">Generating response...</span>
-                </div>
-              )}
-              {response && <Markdown>{response}</Markdown>}
-              {keepEngaged && isLoading && (
-                <ConversationImages files={attachedFiles} />
-              )}
-
-              {/* Conversation History - Separate scroll, no auto-scroll */}
-              {keepEngaged && conversationHistory.length > 1 && (
-                <div className="space-y-3 pt-3">
-                  {[...conversationHistory]
-                    .sort((a, b) => b?.timestamp - a?.timestamp)
-                    .map((message, index) => {
-                      if (!isLoading && index === 0) {
-                        return null;
-                      }
-                      return (
-                        <div
-                          key={message.id}
-                          className={`p-3 rounded-none text-sm ${
-                            message.role === "user"
-                              ? "bg-primary/10 border-l-4 border-primary"
-                              : "bg-muted/50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 mb-2">
-                            <span
-                              className={`text-xs font-medium text-muted-foreground ${message.role === "user" ? "uppercase" : ""}`}
-                            >
-                              {message.role === "user" ? "You" : modelId}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {new Date(message.timestamp).toLocaleTimeString(
-                                [],
-                                {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}
-                            </span>
-                          </div>
-                          <Markdown>{message.content}</Markdown>
-                          {message.role === "user" && (
-                            <ConversationImages
-                              files={
-                                imagesByMessage[message.id] ??
-                                message.attachedFiles
-                              }
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
+              ) : (
+                <>
+                  {thread.map((m, i) => m.role === "user"
+                    ? <UserBubble key={m.id} m={m} />
+                    : <Answer key={m.id} content={m.content} last={!isLoading && i === thread.length - 1} />)}
+                  {isLoading && input && <UserBubble m={{ id: "pending", content: input }} pending />}
+                  {isLoading && (response
+                    ? <div className="nk-fade"><Markdown>{response}</Markdown></div>
+                    : <div role="status" aria-label="Thinking" className="nk-enter nk-dots flex h-6 items-center gap-1 text-muted-foreground"><span /><span /><span /></div>)}
+                  {!isLoading && !hasThread && response && <Answer content={response} />}
+                  {error && (
+                    <div role="alert" className="nk-enter rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-destructive">
+                      {error}
+                      <button className="ml-2 underline" disabled={isLoading} onClick={() => submit()}>Retry</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </ScrollArea>

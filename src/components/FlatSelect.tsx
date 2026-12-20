@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-const EMPTY_OPTION = "__huh_empty_option__";
+const EMPTY_OPTION = "__nurikabe_empty_option__";
 
 type Props = {
   label: string;
@@ -38,18 +38,18 @@ export function FlatSelect({
       <SelectTrigger
         aria-label={label}
         className={cn(
-          "w-full rounded-none border-border bg-background shadow-none data-[size=default]:h-10",
+          "w-full rounded-md border-border bg-background shadow-none data-[size=default]:h-10",
           className,
         )}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent className="rounded-none border-border shadow-none [&_[data-radix-select-viewport]]:p-0">
+      <SelectContent className="rounded-md border-border shadow-none [&_[data-radix-select-viewport]]:p-0">
         {options.map((option) => (
           <SelectItem
             key={option.value}
             value={option.value || EMPTY_OPTION}
-            className="h-9 rounded-none px-3 pr-8 font-normal shadow-none outline-none focus:bg-muted data-[highlighted]:bg-muted"
+            className="h-9 rounded-md px-3 pr-8 font-normal shadow-none outline-none focus:bg-muted data-[highlighted]:bg-muted"
           >
             {option.label}
           </SelectItem>

@@ -162,7 +162,7 @@ export const ShortcutManager = () => {
 
       {/* Conflicts Alert */}
       {conflicts.length > 0 && (
-        <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-none">
+        <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md">
           <div className="flex items-start gap-2">
             <AlertCircle className="size-3 lg:size-4 text-destructive mt-0.5" />
             <div className="flex-1">
@@ -212,7 +212,7 @@ export const ShortcutManager = () => {
           return (
             <Card
               key={action.id}
-              className={`shadow-none p-4 border border-border/70 rounded-none ${
+              className={`shadow-none p-4 border border-border/70 rounded-md ${
                 !binding.enabled ? "opacity-50" : ""
               } ${isLocked ? "bg-muted/30" : ""}`}
             >
@@ -265,7 +265,7 @@ export const ShortcutManager = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <code className="px-3 py-1.5 bg-muted rounded-none text-xs lg:text-sm font-mono">
+                    <code className="px-3 py-1.5 bg-muted rounded-md text-xs lg:text-sm font-mono">
                       {action.id === "move_window"
                         ? `${formatShortcutKeyForDisplay(
                             binding.key

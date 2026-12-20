@@ -58,7 +58,7 @@ export const ScreenshotConfigs = ({
                   <MousePointer2Icon className="size-4" />
                   <div className="font-medium">Selection Mode</div>
                   {!localFeaturesEnabled && (
-                    <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-none">
+                    <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-md">
                       You need an active license to use Selection Mode.
                     </span>
                   )}

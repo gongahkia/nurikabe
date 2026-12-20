@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ErrorBoundary } from "react-error-boundary";
 import { ErrorLayout } from "@/layouts";
 import { getPlatform } from "@/lib";
+import { PanelLeftIcon } from "lucide-react";
 
 const App = () => {
   const { isHidden, systemAudio } = useApp();
@@ -43,7 +44,7 @@ const App = () => {
           isHidden ? "hidden pointer-events-none" : ""
         }`}
       >
-        <Card className="w-full flex flex-row items-center gap-2 p-2">
+        <Card data-overlay-bar="" className="w-full flex flex-row items-center gap-2 rounded-xl p-2">
           <SystemAudio {...systemAudio} />
           {systemAudio?.capturing ? (
             <div className="flex flex-row items-center gap-2 justify-between w-full">
@@ -70,13 +71,8 @@ const App = () => {
             }`}
           >
             <Completion isHidden={isHidden} />
-            <Button
-              size={"sm"}
-              className="cursor-pointer"
-              title="Open setup and chats"
-              onClick={openDashboard}
-            >
-              Settings
+            <Button size="icon" variant="outline" title="Open nurikabe" aria-label="Open nurikabe" onClick={openDashboard}>
+              <PanelLeftIcon className="size-4" />
             </Button>
           </div>
 

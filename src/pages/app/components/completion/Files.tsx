@@ -34,6 +34,7 @@ export const Files = ({
         <PopoverTrigger asChild>
           <Button
             size="icon"
+            variant="secondary"
             onClick={() => {
               if (attachedFiles.length === 0) {
                 // If no files, directly open file picker
@@ -57,7 +58,7 @@ export const Files = ({
 
         {/* File count badge */}
         {attachedFiles.length > 0 && (
-          <div className="absolute -top-2 -right-2 bg-primary-foreground text-primary rounded-none h-5 w-5 flex border border-primary items-center justify-center text-xs font-medium">
+          <div className="absolute -top-2 -right-2 bg-primary-foreground text-primary rounded-md h-5 w-5 flex border border-primary items-center justify-center text-xs font-medium">
             {attachedFiles.length}
           </div>
         )}
@@ -96,7 +97,7 @@ export const Files = ({
                 {attachedFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="relative group border rounded-none overflow-hidden bg-muted/20"
+                    className="relative group border rounded-md overflow-hidden bg-muted/20"
                   >
                     <img
                       src={`data:${file.type};base64,${file.base64}`}

@@ -174,7 +174,7 @@ export const AudioRecorder = ({
   };
 
   return (
-    <div className="border bg-background rounded-none overflow-hidden">
+    <div className="border bg-background rounded-md overflow-hidden">
       {error && <p role="alert" className="p-3 text-sm text-destructive">{error}</p>}
       <div className="h-12 relative bg-muted/20">
         {audioStream ? (
@@ -189,7 +189,7 @@ export const AudioRecorder = ({
       </div>
       <div className="flex items-center justify-between px-4 py-2.5 border-t bg-muted/5">
         <div className="flex items-center gap-2">
-          <div className="h-2 w-2 bg-red-500 rounded-none animate-pulse" />
+          <div className="h-2 w-2 bg-red-500 rounded-md animate-pulse" />
           <span className="text-sm font-mono tabular-nums font-medium">
             {formatTime(duration)}
           </span>

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 const root = new URL("../", import.meta.url).pathname;
-const out = join(await mkdtemp(join(tmpdir(), "huh-test-")), "provider.mjs");
+const out = join(await mkdtemp(join(tmpdir(), "nurikabe-test-")), "provider.mjs");
 await build({
   entryPoints: [root + "src/lib/functions/ai-response.function.ts"],
   outfile: out,
@@ -30,7 +30,7 @@ await build({
             a.path === "@/lib"
               ? "export const getResponseSettings=()=>globalThis.testSettings??({});export const RESPONSE_LENGTHS=[];export const LANGUAGES=[];"
               : a.path.endsWith("/core")
-                ? 'export const isTauri=()=>false; export const invoke=async()=>"test-key";'
+                ? 'export const isTauri=()=>false; export class Channel{onmessage=()=>{}}; export const invoke=async(cmd,args)=>globalThis.testInvoke?globalThis.testInvoke(cmd,args):"test-key";'
                 : a.path.endsWith("plugin-http")
                   ? "export const fetch=globalThis.fetch;"
                   : 'export const getItem=async()=>"test-key";',
@@ -223,4 +223,23 @@ test("request and body stalls time out through the actual fetch integration", as
   } finally {
     delete globalThis.testSettings;
   }
+});
+test("cli providers stream channel text and surface cli errors", async () => {
+  const provider = { id: "cli-claude", cli: "claude", curl: "", streaming: true };
+  const run = (events) => {
+    const calls = [];
+    globalThis.testInvoke = async (cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === "cli_complete") for (const e of events) { await new Promise((r) => setTimeout(r, 5)); args.onEvent.onmessage(e); }
+    };
+    return { calls, stream: fetchAIResponse({ provider, selectedProvider: { provider: "cli-claude", variables: { model: "haiku" } }, userMessage: "Hi", history: [{ role: "user", content: "Earlier" }, { role: "assistant", content: "Ok" }] }) };
+  };
+  try {
+    const ok = run([{ kind: "text", text: "Rea" }, { kind: "text", text: "dy" }, { kind: "done" }]);
+    assert.equal(await collect(ok.stream), "Ready");
+    const req = ok.calls.find((c) => c.cmd === "cli_complete").args.request;
+    assert.equal(req.cli, "claude"); assert.equal(req.model, "haiku");
+    assert.match(req.prompt, /User: Earlier[\s\S]*Assistant: Ok[\s\S]*User: Hi$/);
+    await assert.rejects(() => collect(run([{ kind: "error", message: "not signed in" }]).stream), /not signed in/);
+  } finally { delete globalThis.testInvoke; }
 });

@@ -124,8 +124,8 @@ export const CreateEditProvider = ({
               )}
 
               {/* Variable Instructions */}
-              <div className="bg-muted/50 p-4 rounded-none space-y-4">
-                <div className="bg-card border p-3 rounded-none">
+              <div className="bg-muted/50 p-4 rounded-md space-y-4">
+                <div className="bg-card border p-3 rounded-md">
                   <p className="text-sm font-medium text-primary mb-2">
                     Important: You can add custom variables or directly
                     include your API keys/values
@@ -134,7 +134,7 @@ export const CreateEditProvider = ({
                     No need to enter variables separately when selecting the
                     provider - you can embed them directly in the curl command
                     (e.g., replace YOUR_API_KEY with your actual key or use{" "}
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       {"{{MODEL}}"}
                     </code>{" "}
                     for model name).
@@ -145,16 +145,16 @@ export const CreateEditProvider = ({
                   Required Variables for AI Providers:
                 </h4>
                 <div className="grid grid-cols-1 gap-3 text-sm">
-                  <div className="flex items-center gap-3 p-3 bg-card border rounded-none">
-                    <code className="bg-muted px-2 py-1 rounded-none font-mono text-xs">
+                  <div className="flex items-center gap-3 p-3 bg-card border rounded-md">
+                    <code className="bg-muted px-2 py-1 rounded-md font-mono text-xs">
                       {"{{TEXT}}"}
                     </code>
                     <span className="text-foreground font-medium">
                       → REQUIRED: User's text input
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 p-3 bg-card border rounded-none">
-                    <code className="bg-muted px-2 py-1 rounded-none font-mono text-xs">
+                  <div className="flex items-center gap-3 p-3 bg-card border rounded-md">
+                    <code className="bg-muted px-2 py-1 rounded-md font-mono text-xs">
                       {"{{IMAGE}}"}
                     </code>
                     <span className="text-muted-foreground">
@@ -162,8 +162,8 @@ export const CreateEditProvider = ({
                       prefix)
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 p-3 bg-card border rounded-none">
-                    <code className="bg-muted px-2 py-1 rounded-none font-mono text-xs">
+                  <div className="flex items-center gap-3 p-3 bg-card border rounded-md">
+                    <code className="bg-muted px-2 py-1 rounded-md font-mono text-xs">
                       {"{{SYSTEM_PROMPT}}"}
                     </code>
                     <span className="text-muted-foreground">
@@ -176,7 +176,7 @@ export const CreateEditProvider = ({
                   <p className="text-sm text-muted-foreground">
                     <strong className="text-foreground">Quick Setup:</strong>{" "}
                     Replace{" "}
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       YOUR_API_KEY
                     </code>{" "}
                     with your actual API key directly in the curl command.
@@ -186,7 +186,7 @@ export const CreateEditProvider = ({
                       Custom Variables:
                     </strong>{" "}
                     You can add your own variables using the same{" "}
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       {"{{VARIABLE_NAME}}"}
                     </code>{" "}
                     format and they'll be available for configuration when you
@@ -194,15 +194,15 @@ export const CreateEditProvider = ({
                   </p>
                   <p className="text-xs text-muted-foreground italic">
                     Tip: Use the required variables (
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       {"{{TEXT}}"}
                     </code>
                     ,{" "}
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       {"{{SYSTEM_PROMPT}}"}
                     </code>
                     ) for basic functionality. Add{" "}
-                    <code className="bg-muted px-1 rounded-none text-xs">
+                    <code className="bg-muted px-1 rounded-md text-xs">
                       {"{{IMAGE}}"}
                     </code>{" "}
                     only if your provider supports image input.

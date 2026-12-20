@@ -1,5 +1,5 @@
 {
-  "name": "huh",
+  "name": "nurikabe",
   "private": true,
   "version": "0.1.9",
   "description": "Personal desktop AI assistant with local Whisper transcription and your own AI providers.",
@@ -8,13 +8,13 @@
     "url": "https://github.com/gongahkia"
   },
   "license": "GPL-3.0",
-  "homepage": "https://github.com/gongahkia/huh#readme",
+  "homepage": "https://github.com/gongahkia/nurikabe#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gongahkia/huh.git"
+    "url": "git+https://github.com/gongahkia/nurikabe.git"
   },
   "bugs": {
-    "url": "https://github.com/gongahkia/huh/issues"
+    "url": "https://github.com/gongahkia/nurikabe/issues"
   },
   "keywords": [
     "ai-assistant",

@@ -67,7 +67,7 @@ export const Providers = ({
           }}
         />
       </div>
-      {localSelectedProvider ? (
+      {localSelectedProvider?.url ? (
         <Header
           title={`Method: ${
             localSelectedProvider?.method || "Invalid"

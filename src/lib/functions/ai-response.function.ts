@@ -11,6 +11,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { isTauri } from "@tauri-apps/api/core";
 import { requestDeadline } from "./request-deadline";
 import { budgetContext, type ContextNotice } from "./context-budget";
+import { cliPrompt, cliResponse } from "./cli-response.function";
 import {
   completionStatus,
   checkCompletionReason,
@@ -86,7 +87,7 @@ export async function* fetchAIResponse(params: {
         const secret = await deadline.wait(getItem(value.slice(10)));
         if (!secret)
           throw new Error(
-            "The saved API key could not be read from Keychain. Save it again in Setup.",
+            "The saved API key could not be read from the system keyring. Save it again in Setup.",
           );
         selectedProvider.variables[key] = secret;
       }
@@ -102,6 +103,24 @@ export async function* fetchAIResponse(params: {
     }
     if (!selectedProvider) {
       throw new Error(`Selected provider not provided`);
+    }
+
+    if (provider.cli) { // local agent CLI, no curl template
+      if (!userMessage) throw new Error("User message is required");
+      if (imagesBase64.length > 6) throw new Error("Remove extra attachments: at most six images can be sent at once.");
+      const context = budgetContext(history, userMessage, enhancedSystemPrompt, settings.contextCharacters ?? 48000, imagesBase64.length);
+      params.onContextUpdate?.(context.notice);
+      yield* cliResponse({
+        cli: provider.cli,
+        model: selectedProvider.variables.model,
+        system: enhancedSystemPrompt,
+        prompt: cliPrompt(context.history, userMessage),
+        images: imagesBase64,
+        signal: deadline.signal,
+        activity: () => deadline.activity(),
+        wait: (x) => deadline.wait(x),
+      });
+      return;
     }
 
     let curlJson;

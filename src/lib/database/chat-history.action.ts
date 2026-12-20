@@ -327,3 +327,9 @@ export async function migrateLocalStorageToSQLite(): Promise<{
     };
   }
 }
+
+export async function countConversations(): Promise<number> { // cheap count for sidebar badge
+  const db = await getDatabase();
+  const rows = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM conversations");
+  return rows[0]?.n ?? 0;
+}

@@ -1,17 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import {
-  Dashboard,
-  App,
-  SystemPrompts,
-  ViewChat,
-  Settings,
-  DevSpace,
-  Shortcuts,
-  Audio,
-  Screenshot,
-  Chats,
-  Responses,
-} from "@/pages";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { Dashboard, App, SystemPrompts, ViewChat, Settings, Chats } from "@/pages";
 import { DashboardLayout } from "@/layouts";
 
 export default function AppRoutes() {
@@ -24,12 +12,13 @@ export default function AppRoutes() {
           <Route path="/chats" element={<Chats />} />
           <Route path="/system-prompts" element={<SystemPrompts />} />
           <Route path="/chats/view/:conversationId" element={<ViewChat />} />
-          <Route path="/shortcuts" element={<Shortcuts />} />
-          <Route path="/screenshot" element={<Screenshot />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/audio" element={<Audio />} />
-          <Route path="/responses" element={<Responses />} />
-          <Route path="/dev-space" element={<DevSpace />} />
+          {/* old routes kept as redirects */}
+          <Route path="/responses" element={<Navigate to="/settings?tab=responses" replace />} />
+          <Route path="/screenshot" element={<Navigate to="/settings?tab=capture" replace />} />
+          <Route path="/audio" element={<Navigate to="/settings?tab=capture" replace />} />
+          <Route path="/shortcuts" element={<Navigate to="/settings?tab=shortcuts" replace />} />
+          <Route path="/dev-space" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Routes>
     </Router>

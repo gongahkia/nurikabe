@@ -1,22 +1,37 @@
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMenuItems } from "@/hooks";
+import { getAppVersion } from "@/lib/version";
+
+const ROW = 38; // item height + gap, keeps the sliding highlight aligned
 
 export const Sidebar = () => {
-  const { menu, footerItems } = useMenuItems();
+  const { menu } = useMenuItems();
   const navigate = useNavigate();
   const route = useLocation().pathname;
+  const [version, setVersion] = useState("");
+  useEffect(() => { getAppVersion().then(setVersion); }, []);
+  const active = menu.findIndex((item) => route.startsWith(item.href));
   return (
-    <aside className="flex w-48 shrink-0 flex-col border-r bg-background pt-12 text-sm">
-      <nav aria-label="Main navigation" className="flex-1 px-3 py-2 space-y-1">
-        {menu.map(item => <button key={item.href} onClick={() => navigate(item.href)} aria-current={route.startsWith(item.href) ? "page" : undefined}
-          className={cn("flex min-h-10 w-full items-center border-l-2 border-transparent px-3 text-left hover:bg-muted", route.startsWith(item.href) && "border-foreground bg-muted font-medium")}>
-          {item.label}{item.count ? <span className="ml-auto tabular-nums">{item.count}</span> : null}
-        </button>)}
-      </nav>
-      <div className="space-y-1 border-t px-6 py-4 text-xs text-muted-foreground">
-        {footerItems.map(item => <button key={item.label} className="block py-2 hover:text-foreground" onClick={item.action}>{item.label}</button>)}
+    <aside className="flex w-52 shrink-0 flex-col border-r bg-muted/40 pt-12 text-sm">
+      <div className="flex items-baseline gap-2 px-5 pb-4">
+        <span className="font-semibold text-base">nurikabe</span>
+        {version && <span className="text-xs text-muted-foreground">v{version}</span>}
       </div>
+      <nav aria-label="Main navigation" className="relative flex-1 px-2.5">
+        {active >= 0 && (
+          <span aria-hidden className="absolute left-2.5 right-2.5 top-0 h-9 rounded-md bg-muted transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)]"
+            style={{ transform: `translateY(${active * ROW}px)` }} />
+        )}
+        {menu.map((item, i) => (
+          <button key={item.href} onClick={() => navigate(item.href)} aria-current={i === active ? "page" : undefined}
+            className={cn("relative mb-0.5 flex h-9 w-full items-center rounded-md px-3 text-left text-muted-foreground transition-colors duration-150 hover:text-foreground", i === active && "font-medium text-foreground")}>
+            {item.label}
+            {item.count ? <span className="ml-auto text-xs tabular-nums text-muted-foreground">{item.count}</span> : null}
+          </button>
+        ))}
+      </nav>
     </aside>
   );
 };

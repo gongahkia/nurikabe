@@ -138,12 +138,12 @@ const SystemPrompts = () => {
 
   return (
     <PageLayout
-      title="System Prompts"
-      description="Manage your AI behavior profiles and create new ones"
+      title="Prompts"
+      description="Reusable instructions. Type @ in the bar to insert one."
     >
       {/* Error Display */}
       {error && (
-        <div className="mb-4 rounded-none border border-destructive/20 bg-destructive/10 p-3">
+        <div className="mb-4 rounded-md border border-destructive/20 bg-destructive/10 p-3">
           <p className="text-sm text-destructive">{error}</p>
         </div>
       )}
@@ -153,7 +153,7 @@ const SystemPrompts = () => {
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Search system prompts..."
+            placeholder="Search prompts"
             className="pl-9 focus-visible:ring-0 focus-visible:ring-offset-0"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -161,7 +161,7 @@ const SystemPrompts = () => {
         </div>
         <Button variant="default" size="default" onClick={handleCreateClick}>
           <PlusIcon className="size-4" />
-          Create New
+          New prompt
         </Button>
       </div>
       {filteredPrompts.length === 0 ? (
@@ -169,15 +169,16 @@ const SystemPrompts = () => {
           isLoading={isLoading}
           icon={WandSparklesIcon}
           title="No prompts found"
-          description="Create a new prompt to get started"
+          description="Create one, then type @ in the bar to use it."
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 pb-4">
-          {filteredPrompts.reverse().map((prompt) => {
+          {filteredPrompts.reverse().map((prompt, i) => {
             return (
               <Card
                 key={prompt.id}
-                className="relative border lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-colors hover:shadow-none !bg-black/5 dark:!bg-white/5 border-transparent"
+                style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
+                className="nk-enter hover:-translate-y-px transition-[transform,background-color] duration-150 relative border lg:border-2 shadow-none p-4 pb-10 gap-0 group cursor-pointer transition-colors hover:shadow-none !bg-black/5 dark:!bg-white/5 border-transparent"
                 onClick={() => handleEditClick(prompt.id)}
               >
                 <CardHeader className="p-0 pb-0 select-none">
@@ -201,7 +202,7 @@ const SystemPrompts = () => {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild className="mr-6">
                       <button
-                        className="flex size-8 items-center justify-center rounded-none transition-opacity hover:bg-accent"
+                        className="flex size-8 items-center justify-center rounded-md transition-opacity hover:bg-accent"
                         onClick={(e) => {
                           e.stopPropagation();
                         }}
@@ -258,7 +259,7 @@ const SystemPrompts = () => {
         onDelete={handleDeleteConfirm}
       />
 
-      {/* huh Default Prompts */}
+      {/* nurikabe Default Prompts */}
 
     </PageLayout>
   );
