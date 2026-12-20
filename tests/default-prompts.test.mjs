@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url).pathname;
 const entry = join(root, 'src/lib/database/system-prompt.action.ts');
-const output = join(await mkdtemp(join(tmpdir(), 'huh-default-prompts-')), 'prompts.mjs');
+const output = join(await mkdtemp(join(tmpdir(), 'nurikabe-default-prompts-')), 'prompts.mjs');
 await build({
   entryPoints: [entry], outfile: output, bundle: true, platform: 'node', format: 'esm',
   plugins: [{ name: 'local-database', setup(bundler) {
@@ -29,7 +29,7 @@ await build({
 
 let instance = 0;
 const loadActions = () => import(pathToFileURL(output).href + '?instance=' + instance++);
-const seedKey = 'huh_default_system_prompts_v1';
+const seedKey = 'nurikabe_default_system_prompts_v1';
 async function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec(await readFile(join(root, 'src-tauri/src/db/migrations/system-prompts.sql'), 'utf8'));

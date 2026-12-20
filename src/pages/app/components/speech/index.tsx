@@ -198,6 +198,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
       <PopoverTrigger asChild>
         <Button
           size="icon"
+            variant="secondary"
           title={getButtonTitle()}
           onClick={handleToggleCapture}
           className={cn(
@@ -300,11 +301,11 @@ export const SystemAudio = (props: useSystemAudioType) => {
               <div className="p-2 space-y-2">
                 {/* Screenshot Preview */}
                 {screenshotImage && (
-                  <div className="flex items-center gap-2 p-2 rounded-none bg-primary/5 border border-primary/20">
+                  <div className="flex items-center gap-2 p-2 rounded-md bg-primary/5 border border-primary/20">
                     <img
                       src={`data:image/png;base64,${screenshotImage}`}
                       alt="Screenshot"
-                      className="h-12 w-20 object-cover rounded-none"
+                      className="h-12 w-20 object-cover rounded-md"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="text-[10px] font-medium">
@@ -334,7 +335,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
                 <ContextNotice notice={props.contextNotice} />
                 {/* Error Display */}
                 {error && !setupRequired && (
-                  <div className="flex items-start gap-2 p-2.5 rounded-none bg-red-50 border border-red-200">
+                  <div className="flex items-start gap-2 p-2.5 rounded-md bg-red-50 border border-red-200">
                     <AlertCircleIcon className="w-3.5 h-3.5 text-red-500 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[10px] font-medium text-red-800">

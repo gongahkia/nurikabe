@@ -35,7 +35,7 @@ const prompts = [
         invoke: async (cmd, args = {}) => {
           window.calls.push({ cmd, args });
           if (cmd === 'plugin:event|listen') { events[args.event] = args.handler; return nextId++; }
-          if (cmd === 'plugin:sql|load') return 'sqlite:huh.db';
+          if (cmd === 'plugin:sql|load') return 'sqlite:nurikabe.db';
           if (cmd === 'plugin:sql|select') {
             if (args.query.includes('system_prompts')) {
               if (window.failPrompts) throw new Error('Synthetic database failure');

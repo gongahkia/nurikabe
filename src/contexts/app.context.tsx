@@ -1,5 +1,6 @@
 import {
   AI_PROVIDERS,
+  CLI_PROVIDERS,
   SPEECH_TO_TEXT_PROVIDERS,
   STORAGE_KEYS,
 } from "@/config";
@@ -388,7 +389,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   // Check if the current AI provider/model supports images
   useEffect(() => {
     const provider = allAiProviders.find(p => p.id === selectedAIProvider.provider);
-    setSupportsImages(provider ? provider.curl.includes("{{IMAGE}}") : true);
+    setSupportsImages(provider ? !!provider.cli || provider.curl.includes("{{IMAGE}}") : true);
   }, [selectedAIProvider.provider]);
 
   // Sync selected AI to localStorage
@@ -413,6 +414,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   // Computed all AI providers
   const allAiProviders: TYPE_PROVIDER[] = [
+    ...CLI_PROVIDERS,
     ...AI_PROVIDERS,
     ...customAiProviders,
   ];
@@ -440,7 +442,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const selectedProvider = allAiProviders.find((p) => p.id === provider);
       if (selectedProvider) {
         const hasImageSupport =
-          selectedProvider.curl?.includes("{{IMAGE}}") ?? false;
+          !!selectedProvider.cli || (selectedProvider.curl?.includes("{{IMAGE}}") ?? false);
         setSupportsImages(hasImageSupport);
       } else {
         setSupportsImages(true);

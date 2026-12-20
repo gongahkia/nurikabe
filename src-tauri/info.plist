@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>huh captures system audio only when you start listening, to transcribe it and answer your questions.</string>
+	<string>nurikabe captures system audio only when you start listening, to transcribe it and answer your questions.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>huh uses your microphone when you start voice input. Local Whisper transcribes the recording on this Mac.</string>
+	<string>nurikabe uses your microphone when you start voice input. Local Whisper transcribes the recording on this Mac.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>huh captures screenshots you attach to questions.</string>
+	<string>nurikabe captures screenshots you attach to questions.</string>
 </dict>
 </plist>

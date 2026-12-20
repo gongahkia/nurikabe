@@ -40,7 +40,7 @@ export const QuickActions = ({
   };
 
   return (
-    <div className="rounded-none border border-border/50 bg-muted/20 p-3 space-y-2">
+    <div className="rounded-md border border-border/50 bg-muted/20 p-3 space-y-2">
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-1.5">
           <ZapIcon className="w-3.5 h-3.5 text-primary" />
@@ -88,7 +88,7 @@ export const QuickActions = ({
                 }
               }}
               className={cn(
-                "inline-flex items-center gap-1 px-2.5 py-1 rounded-none text-xs font-medium transition-colors",
+                "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
                 "bg-primary/10 text-primary hover:bg-primary/20",
                 isManaging && "pr-1.5"
               )}
@@ -101,7 +101,7 @@ export const QuickActions = ({
                     e.stopPropagation();
                     onRemoveAction(action);
                   }}
-                  className="ml-0.5 p-0.5 rounded-none hover:bg-red-500/20 text-red-500"
+                  className="ml-0.5 p-0.5 rounded-md hover:bg-red-500/20 text-red-500"
                 >
                   <Trash2Icon className="w-2.5 h-2.5" />
                 </button>

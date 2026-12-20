@@ -28,7 +28,7 @@ export const AutoScrollToggle = () => {
         isMainTitle
       />
 
-      <div className="flex items-center justify-between p-4 border rounded-none">
+      <div className="flex items-center justify-between p-4 border rounded-md">
         <div className="flex items-center space-x-3">
           <div>
             <Label className="text-sm font-medium">

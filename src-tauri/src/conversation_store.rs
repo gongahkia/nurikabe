@@ -61,7 +61,7 @@ pub async fn save_conversation_atomic(
 ) -> Result<(), String> {
     let pool = {
         let instances = databases.0.read().await;
-        match instances.get("sqlite:huh.db") {
+        match instances.get("sqlite:nurikabe.db") {
             Some(DbPool::Sqlite(pool)) => pool.clone(),
             _ => return Err("Chat database is not initialized".into()),
         }

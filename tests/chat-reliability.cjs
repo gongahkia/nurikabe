@@ -72,7 +72,7 @@ const prompts = [
             events[args.event] = args.handler;
             return nextId++;
           }
-          if (cmd === "plugin:sql|load") return "sqlite:huh.db";
+          if (cmd === "plugin:sql|load") return "sqlite:nurikabe.db";
           if (cmd === "plugin:sql|select") {
             if (args.query.includes("system_prompts")) {
               if (window.failPrompts)

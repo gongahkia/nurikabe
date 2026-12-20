@@ -73,7 +73,7 @@ const fs = require("node:fs");
               .length
           );
         }
-        if (cmd === "plugin:sql|load") return "sqlite:huh.db";
+        if (cmd === "plugin:sql|load") return "sqlite:nurikabe.db";
         if (cmd === "plugin:sql|select")
           return args.query.includes("FROM system_prompts")
             ? [

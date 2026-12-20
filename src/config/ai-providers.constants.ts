@@ -1,3 +1,4 @@
+import type { TYPE_PROVIDER } from "@/types";
 export const AI_PROVIDERS = [
   {
     id: "openai",
@@ -131,3 +132,6 @@ export const AI_PROVIDERS = [
     streaming: true,
   },
 ];
+
+// local coding-agent CLIs, run by the Rust side with tools off; use the user's subscription
+export const CLI_PROVIDERS: TYPE_PROVIDER[] = (["claude", "codex", "gemini", "opencode"] as const).map((cli) => ({ id: `cli-${cli}`, cli, curl: "", streaming: true }));

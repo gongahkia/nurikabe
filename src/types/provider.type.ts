@@ -4,4 +4,5 @@ export interface TYPE_PROVIDER {
   responseContentPath?: string;
   isCustom?: boolean;
   curl: string;
+  cli?: "claude" | "codex" | "gemini" | "opencode"; // local agent CLI instead of curl
 }

@@ -1,5 +1,5 @@
 export const SPEECH_TO_TEXT_PROVIDERS = [
-  { id: "local-whisper", name: "Local Whisper (on this Mac)", curl: "curl local://whisper", responseContentPath: "text", streaming: false },
+  { id: "local-whisper", name: "Local Whisper (on this computer)", curl: "curl local://whisper", responseContentPath: "text", streaming: false },
   {
     id: "openai-whisper",
     name: "OpenAI Whisper",

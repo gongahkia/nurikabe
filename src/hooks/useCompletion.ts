@@ -127,7 +127,7 @@ export const useCompletion = () => {
   const [isFilesPopoverOpen, setIsFilesPopoverOpen] = useState(false);
   const [isPromptPickerOpen, setIsPromptPickerOpen] = useState(false);
   const [isScreenshotLoading, setIsScreenshotLoading] = useState(false);
-  const [keepEngaged, setKeepEngaged] = useState(false);
+  const keepEngaged = false; // chats are always persistent; new chat via button or ctrl+k
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const isProcessingScreenshotRef = useRef(false);
   const screenshotConfigRef = useRef(screenshotConfiguration);
@@ -543,7 +543,7 @@ export const useCompletion = () => {
     };
 
     const handleStorageChange = async (e: StorageEvent) => {
-      if (e.key === "huh-conversation-selected" && e.newValue) {
+      if (e.key === "nurikabe-conversation-selected" && e.newValue) {
         try {
           const data = JSON.parse(e.newValue);
           const { id } = data;
@@ -907,26 +907,18 @@ export const useCompletion = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isPopoverOpen, scrollAreaRef]);
 
-  // Keyboard shortcut for toggling keep engaged mode (Cmd+K / Ctrl+K)
+  // cmd/ctrl+k starts a new chat
   useEffect(() => {
-    const handleToggleShortcut = (e: KeyboardEvent) => {
-      // Only trigger when popover is open
-      if (!isPopoverOpen) return;
-
-      // Check for Cmd+K (Mac) or Ctrl+K (Windows/Linux)
+    const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        setKeepEngaged((prev) => !prev);
-        // Focus the input after toggle (with delay to ensure DOM is ready)
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
+        startNewConversation();
+        setTimeout(() => inputRef.current?.focus(), 50);
       }
     };
-
-    window.addEventListener("keydown", handleToggleShortcut);
-    return () => window.removeEventListener("keydown", handleToggleShortcut);
-  }, [isPopoverOpen]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [startNewConversation]);
 
   const captureScreenshot = useCallback(async () => {
     if (!handleScreenshotSubmit) return;
@@ -959,7 +951,7 @@ export const useCompletion = () => {
             setState((prev) => ({
               ...prev,
               error:
-                "Screen Recording permission required. Please enable it by going to System Settings > Privacy & Security > Screen & System Audio Recording. If you don't see huh in the list, click the '+' button to add it. If it's already listed, make sure it's enabled. Then restart the app.",
+                "Screen Recording permission required. Please enable it by going to System Settings > Privacy & Security > Screen & System Audio Recording. If you don't see nurikabe in the list, click the '+' button to add it. If it's already listed, make sure it's enabled. Then restart the app.",
             }));
             setIsScreenshotLoading(false);
             screenshotInitiatedByThisContext.current = false;
@@ -1131,7 +1123,5 @@ export const useCompletion = () => {
     inputRef,
     captureScreenshot,
     isScreenshotLoading,
-    keepEngaged,
-    setKeepEngaged,
   };
 };

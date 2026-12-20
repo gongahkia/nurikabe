@@ -108,7 +108,7 @@ export const SettingsPanel = ({
   };
 
   return (
-    <div className="rounded-none border border-border/50 bg-muted/30 overflow-hidden">
+    <div className="rounded-md border border-border/50 bg-muted/30 overflow-hidden">
       {/* Settings Header - Always visible */}
       <button
         type="button"
@@ -154,7 +154,7 @@ export const SettingsPanel = ({
                       type="button"
                       onClick={() => handlePresetChange(key)}
                       className={cn(
-                        "flex-1 px-3 py-2 rounded-none text-xs font-medium transition-colors border",
+                        "flex-1 px-3 py-2 rounded-md text-xs font-medium transition-colors border",
                         currentPreset === key
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-background border-border hover:bg-accent"

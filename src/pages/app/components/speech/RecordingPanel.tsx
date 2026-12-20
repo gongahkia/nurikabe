@@ -30,7 +30,7 @@ export const RecordingPanel = ({
   const isWorking = isProcessing || isAIProcessing;
 
   return (
-    <div className="rounded-none border border-border/50 bg-muted/30 overflow-hidden">
+    <div className="rounded-md border border-border/50 bg-muted/30 overflow-hidden">
       {/* Manual Mode */}
       {!isVadMode && (
         <div className="p-3 space-y-2">
@@ -94,9 +94,9 @@ export const RecordingPanel = ({
               {/* Progress bar when recording */}
               {isRecording && (
                 <div className="space-y-1">
-                  <div className="w-full bg-muted rounded-none h-1">
+                  <div className="w-full bg-muted rounded-md h-1">
                     <div
-                      className="bg-red-500 h-1 rounded-none transition-colors duration-500"
+                      className="bg-red-500 h-1 rounded-md transition-colors duration-500"
                       style={{
                         width: `${(recordingProgress / maxDuration) * 100}%`,
                       }}
@@ -104,7 +104,7 @@ export const RecordingPanel = ({
                   </div>
                   <div className="flex justify-between text-[9px] text-muted-foreground">
                     <span className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-none bg-red-500 animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-md bg-red-500 animate-pulse" />
                       Recording {recordingProgress}s
                     </span>
                     <span>{maxDuration}s max</span>
@@ -116,11 +116,11 @@ export const RecordingPanel = ({
               <div className="flex justify-end gap-3 text-[8px] text-muted-foreground/60">
                 {!isRecording && !hasDraft ? (
                   <span>
-                    <kbd className="px-1 py-0.5 rounded-none bg-muted font-mono">
+                    <kbd className="px-1 py-0.5 rounded-md bg-muted font-mono">
                       Space
                     </kbd>{" "}
                     /{" "}
-                    <kbd className="px-1 py-0.5 rounded-none bg-muted font-mono">
+                    <kbd className="px-1 py-0.5 rounded-md bg-muted font-mono">
                       Enter
                     </kbd>{" "}
                     start
@@ -128,13 +128,13 @@ export const RecordingPanel = ({
                 ) : (
                   <>
                     <span>
-                      <kbd className="px-1 py-0.5 rounded-none bg-muted font-mono">
+                      <kbd className="px-1 py-0.5 rounded-md bg-muted font-mono">
                         Enter
                       </kbd>{" "}
                       send
                     </span>
                     <span>
-                      <kbd className="px-1 py-0.5 rounded-none bg-muted font-mono">
+                      <kbd className="px-1 py-0.5 rounded-md bg-muted font-mono">
                         Esc
                       </kbd>{" "}
                       discard

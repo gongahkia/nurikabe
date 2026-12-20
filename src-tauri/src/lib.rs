@@ -1,5 +1,6 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod capture;
+mod cli_provider;
 mod conversation_store;
 mod db;
 mod draft_store;
@@ -37,12 +38,13 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(
             tauri_plugin_sql::Builder::default()
-                .add_migrations("sqlite:huh.db", db::migrations())
+                .add_migrations("sqlite:nurikabe.db", db::migrations())
                 .build(),
         )
         .manage(AudioState::default())
         .manage(local_whisper::WhisperState::default())
         .manage(CaptureState::default())
+        .manage(cli_provider::CliState::default())
         .manage(shortcuts::WindowVisibility {
             is_hidden: Mutex::new(false),
         })
@@ -60,6 +62,9 @@ pub fn run() {
     let mut builder = builder
         .invoke_handler(tauri::generate_handler![
             get_app_version,
+            cli_provider::cli_status,
+            cli_provider::cli_complete,
+            cli_provider::cli_cancel,
             draft_store::save_recovery_draft,
             draft_store::load_recovery_draft,
             draft_store::delete_recovery_draft,

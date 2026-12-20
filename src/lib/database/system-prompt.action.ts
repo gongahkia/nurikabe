@@ -7,11 +7,11 @@ import type {
   UpdateSystemPromptInput,
 } from "@/types";
 
-const DEFAULTS_IMPORTED_KEY = "huh_default_system_prompts_v1";
+const DEFAULTS_IMPORTED_KEY = "nurikabe_default_system_prompts_v1";
 let importingDefaults: Promise<void> | null = null;
 
 async function ensureDefaultPrompts(): Promise<void> {
-  if (safeLocalStorage.getItem(DEFAULTS_IMPORTED_KEY) === "true") return;
+  if (safeLocalStorage.getItem(DEFAULTS_IMPORTED_KEY) === "true" || safeLocalStorage.getItem("huh_default_system_prompts_v1") === "true") return; // legacy flag from huh; avoids re-adding deleted defaults
   if (!importingDefaults) {
     importingDefaults = (async () => {
       const db = await getDatabase();

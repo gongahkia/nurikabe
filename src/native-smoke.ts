@@ -10,7 +10,7 @@ export async function nativeSmoke() {
   const result: Record<string, unknown> = { started: new Date().toISOString() };
   try {
     result.ui = document.body.innerText;
-    const testKey = `huh.smoke.${crypto.randomUUID()}`;
+    const testKey = `nurikabe.smoke.${crypto.randomUUID()}`;
     try {
       await saveItem(testKey, "synthetic-test-key");
       if ((await getItem(testKey)) !== "synthetic-test-key")

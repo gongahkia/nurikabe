@@ -28,24 +28,24 @@ const Dashboard = () => {
 
   return (
     <PageLayout
-      title="All conversations"
-      description="View all your conversations"
+      title="Chats"
+      description="Everything you have asked from the bar, saved on this computer."
     >
       <>
         {conversations.conversations.length === 0 ? (
           <Empty
             isLoading={conversations.isLoading}
             icon={MessageCircleIcon}
-            title="No conversations found"
-            description="Start a new conversation to get started"
+            title="No chats yet"
+            description="Show the bar with your shortcut, then type, talk, or attach a screenshot."
           />
         ) : (
           <div className="flex flex-col gap-6 pb-8">
-            <div className="relative mb-4 w-1/3">
+            <div className="relative w-full max-w-sm">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search conversations..."
+                placeholder="Search chats"
                 className="pl-9 focus-visible:ring-0 focus-visible:ring-offset-0"
                 value={conversations.search}
                 onChange={(e) => conversations.setSearch(e.target.value)}
@@ -67,10 +67,11 @@ const Dashboard = () => {
                     {moment(dateKey).format("ddd, MMM D")}
                   </p>
                   <div className="grid grid-cols-1 gap-3">
-                    {groupedConversations[dateKey].map((doc) => (
+                    {groupedConversations[dateKey].map((doc, i) => (
                       <Card
                         key={doc.id}
-                        className="shadow-none select-none p-4 gap-0 group relative transition-colors !bg-black/5 dark:!bg-white/5 hover:!border-primary/50 cursor-pointer"
+                        style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
+                        className="nk-enter hover:-translate-y-px transition-[transform,border-color] duration-150 shadow-none select-none p-4 gap-0 group relative transition-colors !bg-black/5 dark:!bg-white/5 hover:!border-primary/50 cursor-pointer"
                         onClick={() => navigate(`/chats/view/${doc.id}`)}
                       >
                         <div className="flex items-center justify-between">

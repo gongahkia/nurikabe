@@ -30,7 +30,7 @@ export const ChatScreenshot = ({
     <Button
       size="icon"
       variant="outline"
-      className="size-7 lg:size-9 rounded-none lg:rounded-none"
+      className="size-7 lg:size-9 rounded-md lg:rounded-md"
       title={
         !supportsImages
           ? "Screenshot not supported by current AI provider"

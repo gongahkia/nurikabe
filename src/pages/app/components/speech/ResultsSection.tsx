@@ -45,7 +45,7 @@ export const ResultsSection = ({
   const modKey = isMac ? "⌘" : "Ctrl";
 
   return (
-    <div className="rounded-none border border-border/50 bg-muted/20 p-3 space-y-3">
+    <div className="rounded-md border border-border/50 bg-muted/20 p-3 space-y-3">
       {/* Header with toggle */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
@@ -55,7 +55,7 @@ export const ResultsSection = ({
           </h4>
         </div>
         <div className="flex items-center gap-2 select-none">
-          <span className="text-[9px] text-muted-foreground/50 bg-muted/50 px-1 rounded-none">
+          <span className="text-[9px] text-muted-foreground/50 bg-muted/50 px-1 rounded-md">
             {modKey}+K
           </span>
           <Switch
@@ -105,7 +105,7 @@ export const ResultsSection = ({
         <div className="space-y-2">
           {/* AI Response - First (on top) */}
           {hasResponse && (
-            <div className="rounded-none bg-background/50 p-2.5">
+            <div className="rounded-md bg-background/50 p-2.5">
               <div className="flex items-center gap-1.5 mb-1">
                 <BotIcon className="h-3 w-3 text-muted-foreground" />
                 <span className="text-[9px] font-medium text-muted-foreground tracking-wide">
@@ -132,7 +132,7 @@ export const ResultsSection = ({
 
           {/* System Input - Second */}
           {lastTranscription && (
-            <div className="rounded-none border-l-2 border-primary/50 bg-primary/5 p-2.5">
+            <div className="rounded-md border-l-2 border-primary/50 bg-primary/5 p-2.5">
               <div className="flex items-center gap-1.5 mb-1">
                 <HeadphonesIcon className="h-3 w-3 text-primary" />
                 <span className="text-[9px] font-medium text-primary uppercase tracking-wide">
@@ -164,7 +164,7 @@ export const ResultsSection = ({
                     <div
                       key={message.id || index}
                       className={cn(
-                        "p-2 rounded-none text-[11px]",
+                        "p-2 rounded-md text-[11px]",
                         message.role === "user"
                           ? "bg-primary/5 border-l-2 border-primary/30"
                           : "bg-background/50"
