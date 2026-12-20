@@ -29,7 +29,7 @@ pub enum CliEvent { Text { text: String }, Done, Error { message: String } }
 #[serde(rename_all = "camelCase")]
 pub struct CliRequest { request_id: String, cli: String, model: Option<String>, system: Option<String>, prompt: String, #[serde(default)] images: Vec<String> }
 
-fn search_path() -> OsString { // gui launches often miss shell PATH additions
+pub(crate) fn search_path() -> OsString { // gui launches often miss shell PATH additions
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         for d in [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".opencode/bin", ".cargo/bin", ".volta/bin"] { dirs.push(home.join(d)); }
@@ -38,7 +38,7 @@ fn search_path() -> OsString { // gui launches often miss shell PATH additions
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
-fn resolve(bin: &str) -> Option<PathBuf> {
+pub(crate) fn resolve(bin: &str) -> Option<PathBuf> {
     std::env::split_paths(&search_path()).map(|d| d.join(bin)).find(|p| is_exec(p))
 }
 

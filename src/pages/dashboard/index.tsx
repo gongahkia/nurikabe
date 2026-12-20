@@ -1,6 +1,7 @@
 import { FlatSelect } from "@/components/FlatSelect";
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { saveItem, keyStoreName } from "@/lib/personal-keys";
 import { CheckCircle2, CircleAlert, LoaderCircle, ChevronRight } from "lucide-react";
 import { Button, Input } from "@/components";
@@ -16,7 +17,7 @@ import { CustomProviders as CustomAiProviders } from "@/pages/dev/components/ai-
 import { STTProviders } from "@/pages/dev/components";
 import type { TYPE_PROVIDER } from "@/types";
 
-type WhisperStatus = { available: boolean; model_ready: boolean; python_path: string; model: string };
+type WhisperStatus = { available: boolean; uv: boolean; model_ready: boolean; python_path: string; model: string };
 type CliInfo = { id: string; found: boolean; version?: string | null };
 type Check = { state: "idle" | "checking" | "ok" | "error"; message?: string };
 const CHECK_KEY = "nurikabe_connection_ok"; // signature of the last config that answered
@@ -52,6 +53,7 @@ const Dashboard = () => {
   const [whisper, setWhisper] = useState<WhisperStatus | null>(null);
   const [clis, setClis] = useState<Record<string, CliInfo>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [whisperStep, setWhisperStep] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [check, setCheck] = useState<Check>({ state: "idle" });
@@ -170,21 +172,30 @@ const Dashboard = () => {
                 options={[{ value: "tiny.en", label: "Tiny · English · faster" }, { value: "base.en", label: "Base · English · balanced" }, { value: "tiny", label: "Tiny · multilingual" }, { value: "base", label: "Base · multilingual" }]} />
             </span>
           </label>
-          <Button variant="outline" className="h-10" disabled={!whisper?.available || !!busy} onClick={() => whisper && run("whisper", async () => {
-            await invoke("configure_local_whisper", { pythonPath: whisper.python_path, model: whisper.model });
+          <Button variant="outline" className="h-10" disabled={!whisper || (!whisper.available && !whisper.uv) || !!busy} onClick={() => whisper && run("whisper", async () => {
+            setWhisperStep("");
+            if (whisper.available) await invoke("configure_local_whisper", { pythonPath: whisper.python_path, model: whisper.model });
+            else {
+              const onProgress = new Channel<string>();
+              onProgress.onmessage = (line) => setWhisperStep(line);
+              await invoke("setup_local_whisper", { model: whisper.model, onProgress });
+            }
+            setWhisperStep(`Downloading the ${whisper.model} model…`);
             await invoke("warmup_local_whisper");
             await refreshWhisper();
             app.onSetSelectedSttProvider({ provider: "local-whisper", variables: {} });
             setNotice("Local Whisper is ready. Your first recording can now be transcribed.");
           })}>
             {busy === "whisper" && <LoaderCircle className="size-4 animate-spin" />}
-            {busy === "whisper" ? "Preparing model…" : "Prepare & use local Whisper"}
+            {busy === "whisper" ? "Setting up…" : whisper && !whisper.available ? "Set up & use local Whisper" : "Prepare & use local Whisper"}
           </Button>
         </div>
-        <p className="text-sm text-muted-foreground">
-          {whisper ? `${whisper.available ? "Python ready" : "Python setup needed"} · ${whisper.model_ready ? "model downloaded" : "model not downloaded"}` : "Checking…"}
+        <p className="text-sm text-muted-foreground truncate" title={busy === "whisper" ? whisperStep : undefined}>
+          {busy === "whisper" ? whisperStep || "Starting…" : whisper ? `${whisper.available ? "Python ready" : "Python setup needed"} · ${whisper.model_ready ? "model downloaded" : "model not downloaded"}` : "Checking…"}
         </p>
-        {whisper && !whisper.available && <p className="text-sm">Run <code>scripts/setup-whisper.sh</code>, then reopen nurikabe.</p>}
+        {whisper && !whisper.available && busy !== "whisper" && (whisper.uv
+          ? <p className="text-sm">Setup installs Python 3.11, Whisper and PyTorch for CPU once (about 1 GB on disk). Transcription stays on this device.</p>
+          : <p className="text-sm">Install <button className="underline underline-offset-4" onClick={() => openUrl("https://docs.astral.sh/uv/")}>uv</button>, then reopen this page to set up local Whisper.</p>)}
         <Advanced title="Advanced" hint="use a different speech-to-text provider"><STTProviders {...settings} /></Advanced>
       </Step>
       {(error || notice) && (

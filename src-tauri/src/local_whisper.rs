@@ -37,10 +37,15 @@ fn config(app: &AppHandle) -> Result<WhisperConfig, String> {
         return serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string());
     }
+    let managed = venv_python(&app.path().app_data_dir().map_err(|e| e.to_string())?.join("whisper-venv"));
     Ok(WhisperConfig {
-        python_path: concat!(env!("CARGO_MANIFEST_DIR"), "/../.venv/bin/python").into(),
+        python_path: if managed.is_file() { managed.to_string_lossy().into() } // set up in-app
+            else { concat!(env!("CARGO_MANIFEST_DIR"), "/../.venv/bin/python").into() }, // scripts/setup-whisper.sh
         model: "tiny.en".into(),
     })
+}
+fn venv_python(venv: &std::path::Path) -> PathBuf {
+    if cfg!(windows) { venv.join("Scripts/python.exe") } else { venv.join("bin/python") }
 }
 #[tauri::command]
 pub fn local_whisper_status(app: AppHandle) -> Result<Value, String> {
@@ -52,6 +57,7 @@ pub fn local_whisper_status(app: AppHandle) -> Result<Value, String> {
         .join("whisper-models");
     Ok(json!({"python_path": c.python_path, "model": c.model,
         "available": std::path::Path::new(&c.python_path).is_file(),
+        "uv": crate::cli_provider::resolve(if cfg!(windows) { "uv.exe" } else { "uv" }).is_some(),
         "model_ready": models.join(format!("{}.pt", c.model)).is_file()}))
 }
 #[tauri::command]
@@ -65,7 +71,7 @@ pub async fn configure_local_whisper(
         return Err("Choose a supported Whisper model".into());
     }
     if !std::path::Path::new(&python_path).is_file() {
-        return Err("Python executable was not found. Run scripts/setup-whisper.sh first.".into());
+        return Err("Python executable was not found. Set up local Whisper first.".into());
     }
     let c = WhisperConfig { python_path, model };
     let path = config_path(&app)?;
@@ -75,6 +81,64 @@ pub async fn configure_local_whisper(
         let _ = worker.child.kill().await;
     }
     Ok(())
+}
+const WHISPER_LOCK: &str = include_str!("../../scripts/whisper-lock.txt");
+const WHISPER_BUILD_CONSTRAINTS: &str = include_str!("../../scripts/whisper-build-constraints.txt");
+
+async fn run_step(cmd: &mut tokio::process::Command, progress: &tauri::ipc::Channel<String>, what: &str) -> Result<(), String> {
+    cmd.env("PATH", crate::cli_provider::search_path()).env("NO_COLOR", "1")
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| format!("Cannot run uv: {e}"))?;
+    let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut err = BufReader::new(child.stderr.take().unwrap()).lines();
+    let mut tail: Vec<String> = Vec::new(); // last lines, shown if the step fails
+    let (mut out_open, mut err_open) = (true, true);
+    while out_open || err_open {
+        let line = tokio::select! {
+            l = out.next_line(), if out_open => l.map_err(|e| e.to_string())?.or_else(|| { out_open = false; None }),
+            l = err.next_line(), if err_open => l.map_err(|e| e.to_string())?.or_else(|| { err_open = false; None }),
+        };
+        if let Some(line) = line.map(|l| l.trim().to_string()).filter(|l| !l.is_empty()) {
+            let _ = progress.send(line.clone());
+            tail.push(line); if tail.len() > 6 { tail.remove(0); }
+        }
+    }
+    let status = child.wait().await.map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err(format!("{what} failed: {}", tail.join(" · "))) }
+}
+
+/// creates a Python env for Whisper in the app's data dir with uv, then points the config at it
+#[tauri::command]
+pub async fn setup_local_whisper(
+    app: AppHandle,
+    state: tauri::State<'_, WhisperState>,
+    model: String,
+    on_progress: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    let uv = crate::cli_provider::resolve(if cfg!(windows) { "uv.exe" } else { "uv" })
+        .ok_or("uv was not found. Install it from docs.astral.sh/uv, then try again.")?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let venv = data.join("whisper-venv");
+    let files = data.join("whisper-setup");
+    std::fs::create_dir_all(&files).map_err(|e| e.to_string())?;
+    let (lock, constraints) = (files.join("whisper-lock.txt"), files.join("whisper-build-constraints.txt"));
+    std::fs::write(&lock, WHISPER_LOCK).map_err(|e| e.to_string())?;
+    std::fs::write(&constraints, WHISPER_BUILD_CONSTRAINTS).map_err(|e| e.to_string())?;
+    let _ = on_progress.send("Creating Python 3.11 environment…".into());
+    run_step(tokio::process::Command::new(&uv).args(["venv", "--python", "3.11.16", "--allow-existing"]).arg(&venv), &on_progress, "Creating the Python environment").await?;
+    let python = venv_python(&venv);
+    let _ = on_progress.send("Installing Whisper and PyTorch…".into());
+    let mut install = tokio::process::Command::new(&uv);
+    install.args(["pip", "install", "--python"]).arg(&python).arg("--build-constraint").arg(&constraints).arg("-r").arg(&lock);
+    if !cfg!(target_os = "macos") { // cpu-only torch, and no triton (~1 GB, used only by whisper's CUDA kernels)
+        let excludes = files.join("whisper-excludes.txt");
+        std::fs::write(&excludes, "triton\n").map_err(|e| e.to_string())?;
+        install.args(["--torch-backend", "cpu", "--excludes"]).arg(&excludes);
+    }
+    run_step(&mut install, &on_progress, "Installing Whisper").await?;
+    let _ = on_progress.send("Checking the installation…".into());
+    run_step(tokio::process::Command::new(&python).args(["-c", "import torch, whisper"]), &on_progress, "Checking the installation").await?;
+    configure_local_whisper(app, state, python.to_string_lossy().into(), model).await
 }
 async fn request(
     app: &AppHandle,
@@ -122,7 +186,7 @@ async fn request(
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| {
-                format!("Cannot start local Whisper: {e}. Run scripts/setup-whisper.sh.")
+                format!("Cannot start local Whisper: {e}. Set it up again from Setup.")
             })?;
         let input = child.stdin.take().ok_or("Worker stdin unavailable")?;
         let output = BufReader::new(child.stdout.take().ok_or("Worker stdout unavailable")?);

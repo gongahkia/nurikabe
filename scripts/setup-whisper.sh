@@ -7,13 +7,16 @@ if ! command -v uv >/dev/null; then
   exit 1
 fi
 uv venv --python 3.11.16 --allow-existing .venv
-uv pip install --python .venv/bin/python --build-constraint scripts/whisper-build-constraints.txt -r scripts/whisper-lock.txt
+torch_backend=()
+[[ "$(uname)" == Darwin ]] || torch_backend=(--torch-backend cpu --excludes scripts/whisper-excludes.txt) # cpu torch, no triton (CUDA-only, ~1 GB)
+uv pip install --python .venv/bin/python --build-constraint scripts/whisper-build-constraints.txt -r scripts/whisper-lock.txt "${torch_backend[@]}"
 .venv/bin/python - <<'PY'
-import json
+import json, os, sys
 from pathlib import Path
 import torch, whisper
 root=Path.cwd()
-data=Path.home()/'Library/Application Support/com.gongahkia.nurikabe'
+if sys.platform=='darwin': data=Path.home()/'Library/Application Support/com.gongahkia.nurikabe'
+else: data=Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'com.gongahkia.nurikabe' # same dir as Tauri's app_data_dir
 data.mkdir(parents=True,exist_ok=True)
 config_path=data/'local-whisper.json'
 config=json.loads(config_path.read_text()) if config_path.exists() else {'model':'tiny.en'}
