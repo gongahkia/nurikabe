@@ -17,6 +17,8 @@ pub fn setup_main_window(app: &mut App) -> Result<(), Box<dyn std::error::Error>
         })
         .ok_or("No window found")?;
 
+    #[cfg(target_os = "linux")]
+    pin_linux_size(&window, 54.0).map_err(|e| e.to_string())?;
     position_window_top_center(&window, TOP_OFFSET)?;
 
     // Set window as non-focusable on Windows
@@ -76,6 +78,8 @@ pub fn set_window_height(window: tauri::WebviewWindow, height: u32) -> Result<()
 
     // Simply set the window size with fixed width and new height
     let new_size = LogicalSize::new(600.0, height as f64);
+    #[cfg(target_os = "linux")]
+    pin_linux_size(&window, height as f64).map_err(|e| format!("Failed to resize window: {}", e))?;
     window
         .set_size(Size::Logical(new_size))
         .map_err(|e| format!("Failed to resize window: {}", e))?;
@@ -172,7 +176,7 @@ pub fn create_dashboard_window<R: Runtime>(
         .center()
         .decorations(true)
         .inner_size(800.0, 600.0)
-        .min_inner_size(800.0, 600.0)
+        .min_inner_size(480.0, 400.0) // tiling wms squash windows tiled below the min size
         .content_protected(true)
         .visible(false);
 
@@ -221,4 +225,15 @@ pub fn show_dashboard_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), Strin
             .map_err(|e| format!("Failed to focus new dashboard window: {}", e))?;
     }
     Ok(())
+}
+
+/// gtk pads non-resizable windows (24px margins, ~200px min height), and compositors such as
+/// Hyprland then blur that empty padding; instead keep the bar resizable with min == max
+#[cfg(target_os = "linux")]
+fn pin_linux_size<R: Runtime>(window: &WebviewWindow<R>, height: f64) -> tauri::Result<()> {
+    let size = tauri::LogicalSize::new(600.0, height);
+    window.set_resizable(true)?;
+    window.set_min_size(Some(size))?;
+    window.set_max_size(Some(size))?;
+    window.set_size(size)
 }

@@ -14,7 +14,7 @@ export const Sidebar = () => {
   useEffect(() => { getAppVersion().then(setVersion); }, []);
   const active = menu.findIndex((item) => route.startsWith(item.href));
   return (
-    <aside className="flex w-52 shrink-0 flex-col border-r bg-muted/40 pt-12 text-sm">
+    <aside className="flex w-40 sm:w-52 shrink-0 flex-col border-r bg-muted/40 pt-12 text-sm">
       <div className="flex items-baseline gap-2 px-5 pb-4">
         <span className="font-semibold text-base">nurikabe</span>
         {version && <span className="text-xs text-muted-foreground">v{version}</span>}

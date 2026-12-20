@@ -75,6 +75,7 @@ pub fn run() {
             smoke::native_smoke_report,
             local_whisper::local_whisper_status,
             local_whisper::configure_local_whisper,
+            local_whisper::setup_local_whisper,
             local_whisper::warmup_local_whisper,
             local_whisper::transcribe_local_audio,
             conversation_store::save_conversation_atomic,
