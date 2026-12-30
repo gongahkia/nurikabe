@@ -92,7 +92,7 @@ const prompts = [
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('http://127.0.0.1:1420/');
-    const input = page.getByPlaceholder('Ask me anything or @...');
+    const input = page.getByPlaceholder(/Ask (me anything or @|a follow-up)/);
     const list = page.getByRole('listbox', { name: 'System prompts', exact: true });
     assert.equal(await page.getByRole('button', { name: 'Insert system prompt', exact: true }).count(), 0);
     await input.fill('Explain the algorithm @code');
@@ -176,13 +176,13 @@ const prompts = [
     await page.getByRole('dialog').waitFor();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.goto('http://127.0.0.1:1420/');
-    const chat = page.getByPlaceholder('Ask me anything or @...');
+    const chat = page.getByPlaceholder(/Ask (me anything or @|a follow-up)/);
     const send = async (text) => {
       const saves = await page.evaluate(() => window.calls.filter((c) => c.cmd === 'save_conversation_atomic').length);
       await chat.fill(text);
       await chat.press('Enter');
       await page.waitForFunction((before) => window.calls.filter((c) => c.cmd === 'save_conversation_atomic').length > before, saves);
-      await page.waitForFunction(() => document.querySelector('textarea[placeholder="Ask me anything or @..."]').value === '');
+      await page.waitForFunction(() => document.querySelector('textarea[placeholder^="Ask "]').value === '');
       return requests[requests.length - 1];
     };
     const clean = await send('A clean new question');
@@ -196,12 +196,8 @@ const prompts = [
     assert.ok(JSON.stringify(scoped).includes('Use TypeScript.'));
     const followUp = await send('Continue the same conversation');
     assert.ok(JSON.stringify(followUp).includes('Use TypeScript.'), 'An intentional @ insert remains in the same chat history');
-    await chat.press('Meta+k');
-    await page.getByText('fixture-model', { exact: true }).first().waitFor();
-    assert.equal(await page.getByText('fixture-model', { exact: true }).first().evaluate((el) => getComputedStyle(el).textTransform), 'none');
-    await chat.press('Meta+k');
 
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('newConversation')));
+    await chat.press('Meta+k'); // starts a new chat
     const fresh = await send('A separate new conversation');
     assert.ok(!JSON.stringify(fresh).includes('Use TypeScript.'), 'A new conversation does not inherit an @ insert');
     assert.ok(requests.every((request) => !JSON.stringify(request).includes('Base instruction')), 'Legacy global selection is ignored in both composers');

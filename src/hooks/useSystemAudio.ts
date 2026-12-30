@@ -7,7 +7,7 @@ import { useWindowResize, useGlobalShortcuts } from ".";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useApp } from "@/contexts";
-import { fetchSTT, fetchAIResponse } from "@/lib/functions";
+import { fetchSTT, fetchAIResponse, withAutoRetry } from "@/lib/functions";
 import { DEFAULT_QUICK_ACTIONS, STORAGE_KEYS } from "@/config";
 import {
   safeLocalStorage,
@@ -82,6 +82,8 @@ export function useSystemAudio() {
   const [capturing, setCapturing] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isAIProcessing, setIsAIProcessing] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const [isHearing, setIsHearing] = useState(false); // speech is being picked up in auto reply
   const [lastTranscription, setLastTranscription] = useState<string>("");
   const [lastAIResponse, setLastAIResponse] = useState<string>("");
   const [error, setError] = useState<string>("");
@@ -378,7 +380,11 @@ export function useSystemAudio() {
           manualSessionRef.current = null;
         },
       ),
+      register("speech-start", () => { if (vadModeRef.current && capturingRef.current) setIsHearing(true); }),
+      register("speech-discarded", () => setIsHearing(false)),
+      register("capture-stopped", () => setIsHearing(false)),
       register<string>("speech-detected", (payload) => {
+        setIsHearing(false);
         if (vadModeRef.current) enqueueAudio(payload, captureEpoch.current);
       }),
     ]).catch((e) =>
@@ -390,6 +396,22 @@ export function useSystemAudio() {
       captureEpoch.current++;
     };
   }, [enqueueAudio, submitManualDraft]);
+
+  // The capture task can end by itself, for example when an audio device disappears
+  useEffect(() => {
+    if (!capturing || !vadConfig.enabled) return;
+    let wasRunning = false, misses = 0;
+    const timer = setInterval(async () => {
+      const running = await invoke<boolean>("get_capture_status").catch(() => true);
+      if (!capturingRef.current || !vadModeRef.current) return;
+      if (running) { wasRunning = true; misses = 0; return; }
+      if (wasRunning && ++misses === 2) { // two misses, since changing modes restarts capture briefly
+        setIsHearing(false);
+        setError("System audio capture stopped. Check your output device, then stop and start listening again.");
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [capturing, vadConfig.enabled]);
 
   // Quick actions management
   const saveQuickActions = useCallback((actions: string[]) => {
@@ -579,6 +601,7 @@ export function useSystemAudio() {
 
       try {
         setIsAIProcessing(true);
+        setIsRetrying(false);
         setLastAIResponse("");
         setError("");
 
@@ -622,7 +645,7 @@ export function useSystemAudio() {
         }
 
         try {
-          for await (const chunk of fetchAIResponse({
+          for await (const chunk of withAutoRetry(() => fetchAIResponse({
             onContextUpdate: setContextNotice,
             provider: useHostedAPI ? undefined : provider,
             selectedProvider: selectedAIProvider,
@@ -630,7 +653,7 @@ export function useSystemAudio() {
             userMessage,
             imagesBase64: screenshotImage ? [screenshotImage] : [],
             signal,
-          })) {
+          }), { signal, onRetry: () => setIsRetrying(true) })) {
             if (signal.aborted || abortControllerRef.current !== controller)
               return false;
             fullResponse += chunk;
@@ -1141,6 +1164,8 @@ export function useSystemAudio() {
     startNewConversation,
     // Window resize
     resizeWindow,
+    isRetrying,
+    isHearing,
     quickActions,
     addQuickAction,
     removeQuickAction,

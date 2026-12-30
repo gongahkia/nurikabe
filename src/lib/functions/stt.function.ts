@@ -1,3 +1,4 @@
+import { resolveKeyRefs } from "@/lib/personal-keys";
 import { pcmWave } from "./local-audio";
 import {
   deepVariableReplacer,
@@ -62,7 +63,7 @@ export async function fetchSTT(params: STTParams): Promise<string> {
     // Build variable map
     const allVariables = {
       ...Object.fromEntries(
-        Object.entries(selectedProvider.variables).map(([key, value]) => [
+        Object.entries(await resolveKeyRefs(selectedProvider.variables)).map(([key, value]) => [
           key.toUpperCase(),
           value,
         ]),

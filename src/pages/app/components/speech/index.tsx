@@ -212,12 +212,13 @@ export const SystemAudio = (props: useSystemAudioType) => {
 
       {(capturing || setupRequired || error) && (
         <PopoverContent
+          data-fit-panel=""
           align="end"
           side="bottom"
           className="select-none w-screen p-0 border shadow-none overflow-hidden border-input/50"
           sideOffset={8}
         >
-          <div className="flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
+          <div className="flex flex-col max-h-[534px] overflow-hidden">
             {/* Header - Mode Switcher + Actions */}
             <div className="flex-shrink-0 p-3 border-b border-border/50">
               <div className="flex items-center justify-between gap-2">
@@ -297,7 +298,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
               </div>
             </div>
 
-            <ScrollArea className="flex-1 min-h-0" ref={scrollAreaRef}>
+            <ScrollArea className="flex min-h-0 flex-col [&>[data-slot=scroll-area-viewport]]:h-auto [&>[data-slot=scroll-area-viewport]]:min-h-0" ref={scrollAreaRef}>
               <div className="p-2 space-y-2">
                 {/* Screenshot Preview */}
                 {screenshotImage && (
@@ -377,6 +378,7 @@ export const SystemAudio = (props: useSystemAudioType) => {
                       lastTranscription={lastTranscription}
                       lastAIResponse={lastAIResponse}
                       isAIProcessing={isAIProcessing}
+                      isRetrying={props.isRetrying}
                       conversation={conversation}
                       conversationMode={conversationMode}
                       setConversationMode={setConversationMode}

@@ -6,6 +6,7 @@ import { useApp } from "@/contexts";
 import { MAX_FILES } from "@/config";
 import {
   fetchAIResponse,
+  withAutoRetry,
   saveConversation,
   generateConversationTitle,
   MESSAGE_ID_OFFSET,
@@ -47,6 +48,7 @@ interface ChatCompletionState {
   pinnedPrompt?: string;
   input: string;
   isLoading: boolean;
+  isRetrying?: boolean;
   error: string | null;
   attachedFiles: AttachedFile[];
 }
@@ -227,6 +229,7 @@ export const useChatCompletion = (
         input,
         attachedFiles: files,
         isLoading: true,
+        isRetrying: false,
         error: null,
       }));
       await flushRecovery({
@@ -270,7 +273,7 @@ export const useChatCompletion = (
           const history = [...(base?.messages ?? [])].sort(
             (a, b) => a.timestamp - b.timestamp,
           );
-          for await (const chunk of fetchAIResponse({
+          for await (const chunk of withAutoRetry(() => fetchAIResponse({
             onContextUpdate: setContextNotice,
             provider,
             selectedProvider: selectedAIProvider,
@@ -280,8 +283,9 @@ export const useChatCompletion = (
               .filter((f) => f.type.startsWith("image/"))
               .map((f) => `data:${f.type};base64,${f.base64}`),
             signal: controller.signal,
-          })) {
+          }), { signal: controller.signal, onRetry: () => setState((prev) => ({ ...prev, isRetrying: true })) })) {
             if (!current()) return;
+            if (!partial) setState((prev) => ({ ...prev, isRetrying: false }));
             assistantMsg.content += chunk;
             partial = assistantMsg.content;
             setMessages({
@@ -660,6 +664,7 @@ export const useChatCompletion = (
     input: state.input,
     setInput,
     isLoading: state.isLoading,
+    isRetrying: !!state.isRetrying,
     error: state.error,
     attachedFiles: state.attachedFiles,
     addFile,

@@ -108,7 +108,7 @@ export const SettingsPanel = ({
   };
 
   return (
-    <div className="rounded-md border border-border/50 bg-muted/30 overflow-hidden">
+    <div data-needs-room={isOpen ? "" : undefined} className="rounded-md border border-border/50 bg-muted/30 overflow-hidden">{/* selects close when the window resizes, so keep it at full height */}
       {/* Settings Header - Always visible */}
       <button
         type="button"

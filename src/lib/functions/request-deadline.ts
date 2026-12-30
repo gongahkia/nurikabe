@@ -1,9 +1,11 @@
 export class RequestTimeoutError extends Error {
+  readonly retryable: boolean;
   constructor(kind: string) {
     super(
       `Request timed out (${kind}). Your draft is preserved; retry when ready.`,
     );
     this.name = "RequestTimeoutError";
+    this.retryable = kind !== "overall deadline"; // that limit covers the whole answer, so do not restart it
   }
 }
 

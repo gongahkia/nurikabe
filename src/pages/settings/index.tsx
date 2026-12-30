@@ -18,7 +18,7 @@ const Settings = () => {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t === params.get("tab")) ?? "general";
   return (
-    <PageLayout title="Settings" description="How nurikabe looks, answers, captures and responds to keys.">
+    <PageLayout title="Settings">
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })} className="gap-6">
         <TabsList className="h-10 rounded-lg">
           {TABS.map((t) => <TabsTrigger key={t} value={t} className="px-4 capitalize">{t}</TabsTrigger>)}

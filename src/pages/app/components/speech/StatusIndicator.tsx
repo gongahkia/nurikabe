@@ -6,6 +6,8 @@ type Props = {
   isProcessing: boolean;
   isAIProcessing: boolean;
   capturing: boolean;
+  hearing?: boolean;
+  retrying?: boolean;
 };
 
 export const StatusIndicator = ({
@@ -14,6 +16,8 @@ export const StatusIndicator = ({
   isProcessing,
   isAIProcessing,
   capturing,
+  hearing,
+  retrying,
 }: Props) => {
   // Don't show anything if not capturing and no error
   if (!capturing && !error && !isProcessing && !isAIProcessing) {
@@ -31,7 +35,7 @@ export const StatusIndicator = ({
       ) : isAIProcessing ? (
         <div className="flex items-center gap-2 animate-pulse">
           <LoaderIcon className="w-4 h-4 animate-spin" />
-          <span className="text-xs font-medium">Generating response...</span>
+          <span className="text-xs font-medium">{retrying ? "Connection lost. Retrying…" : "Generating response..."}</span>
         </div>
       ) : isProcessing ? (
         <div className="flex items-center gap-2 animate-pulse">
@@ -41,7 +45,7 @@ export const StatusIndicator = ({
       ) : capturing ? (
         <div className="flex items-center gap-2 text-green-600 animate-pulse">
           <div className="w-2 h-2 rounded-md bg-green-500 animate-pulse" />
-          <span className="text-xs font-medium">Listening...</span>
+          <span className="text-xs font-medium">{hearing ? "Hearing speech…" : "Listening..."}</span>
         </div>
       ) : null}
     </div>

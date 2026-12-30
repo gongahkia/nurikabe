@@ -12,6 +12,7 @@ type Props = {
   lastTranscription: string;
   lastAIResponse: string;
   isAIProcessing: boolean;
+  isRetrying?: boolean;
   conversation: ChatConversation;
   conversationMode: boolean;
   setConversationMode: (mode: boolean) => void;
@@ -23,6 +24,7 @@ export const ResultsSection = ({
   lastTranscription,
   lastAIResponse,
   isAIProcessing,
+  isRetrying,
   conversation,
   conversationMode,
   setConversationMode,
@@ -84,7 +86,7 @@ export const ResultsSection = ({
                 <div className="flex items-center gap-2 py-2">
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
                   <span className="text-xs text-muted-foreground">
-                    Generating response...
+                    {isRetrying ? "Connection lost. Retrying…" : "Generating response..."}
                   </span>
                 </div>
               ) : (
@@ -116,7 +118,7 @@ export const ResultsSection = ({
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   <span className="text-[10px] text-muted-foreground">
-                    Generating...
+                    {isRetrying ? "Connection lost. Retrying…" : "Generating..."}
                   </span>
                 </div>
               ) : (

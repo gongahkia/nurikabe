@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { saveItem, keyStoreName } from "@/lib/personal-keys";
-import { CheckCircle2, CircleAlert, LoaderCircle, ChevronRight } from "lucide-react";
-import { Button, Input } from "@/components";
+import { CheckCircle2, CircleAlert, LoaderCircle, SlidersHorizontal } from "lucide-react";
+import { Button, Input, Popover, PopoverContent, PopoverTrigger } from "@/components";
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -22,6 +22,13 @@ type CliInfo = { id: string; found: boolean; version?: string | null };
 type Check = { state: "idle" | "checking" | "ok" | "error"; message?: string };
 const CHECK_KEY = "nurikabe_connection_ok"; // signature of the last config that answered
 const CLI_MODELS: Record<string, string[]> = { claude: ["sonnet", "opus", "haiku"], gemini: ["gemini-2.5-pro", "gemini-2.5-flash"] };
+const modelLabel = (cli: string | undefined, model: string) => // "sonnet" reads "Sonnet"; the CLI still gets the lowercase alias
+  cli === "claude" && CLI_MODELS.claude.includes(model) ? model[0].toUpperCase() + model.slice(1) : model;
+const modelFromInput = (cli: string | undefined, model: string, typed: string) => {
+  const shown = modelLabel(cli, model);
+  const next = shown && typed.startsWith(shown) ? model + typed.slice(shown.length) : typed;
+  return cli === "claude" && CLI_MODELS.claude.includes(next.toLowerCase()) ? next.toLowerCase() : next;
+};
 
 const ProviderIcon = ({ id }: { id?: string }) => {
   const { icon, label } = providerMeta(id);
@@ -29,21 +36,27 @@ const ProviderIcon = ({ id }: { id?: string }) => {
     : <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-sm bg-muted text-[9px] font-semibold">{label[0]}</span>;
 };
 
-const Step = ({ n, done, title, children }: { n: number; done?: boolean; title: string; children: React.ReactNode }) => (
-  <section className="flex gap-4 border-b pb-6">
-    <span className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${done ? "bg-foreground text-background" : "border"}`}>{done ? "✓" : n}</span>
-    <div className="flex-1 min-w-0 space-y-4"><h2 className="font-semibold leading-7">{title}</h2>{children}</div>
-  </section>
+const Reveal = ({ children }: { children: React.ReactNode }) => ( // slides in once ready, takes no space before that
+  <div className="nk-reveal"><p role="status" className="flex min-h-0 items-center gap-2 overflow-hidden text-sm"><CheckCircle2 className="size-4 shrink-0" />{children}</p></div>
 );
 
-const Advanced = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) => (
-  <details className="group rounded-lg border">
-    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
-      <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
-      <span className="font-medium">{title}</span><span className="text-muted-foreground">· {hint}</span>
-    </summary>
-    <div className="space-y-4 border-t p-4">{children}</div>
-  </details>
+const Step = ({ title, settingsLabel, settings, busy, children }: { title: string; settingsLabel: string; settings: React.ReactNode; busy?: boolean; children: React.ReactNode }) => (
+  <section className="space-y-4 border-b pb-6">
+    <div className="flex items-center gap-2">
+      <h2 className="font-semibold leading-7">{title}</h2>
+      {busy && <LoaderCircle aria-hidden className="nk-fade size-3.5 animate-spin text-muted-foreground" />}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" className="ml-auto size-8 text-muted-foreground" title={settingsLabel} aria-label={settingsLabel}><SlidersHorizontal className="size-4" /></Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" aria-label={settingsLabel} className="w-[460px] max-w-[calc(100vw-2rem)] max-h-[calc(var(--radix-popover-content-available-height)-1rem)] overflow-y-auto rounded-xl p-4"
+          onInteractOutside={(e) => { if ((e.currentTarget as HTMLElement | null)?.querySelector("textarea")) e.preventDefault(); }}>{/* keep a half-filled provider form open */}
+          {settings}
+        </PopoverContent>
+      </Popover>
+    </div>
+    {children}
+  </section>
 );
 
 const Dashboard = () => {
@@ -51,6 +64,7 @@ const Dashboard = () => {
   const settings = useSettings();
   const [key, setKey] = useState("");
   const [whisper, setWhisper] = useState<WhisperStatus | null>(null);
+  const [readyModel, setReadyModel] = useState(""); // model the last status check found on disk
   const [clis, setClis] = useState<Record<string, CliInfo>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [whisperStep, setWhisperStep] = useState("");
@@ -64,7 +78,11 @@ const Dashboard = () => {
   const needsKey = !!provider && !isCli && selected.provider !== "ollama";
   const update = (variables: Record<string, string>) =>
     app.onSetSelectedAIProvider({ provider: selected.provider, variables: { ...selected.variables, ...variables } });
-  const refreshWhisper = async () => setWhisper(await invoke<WhisperStatus>("local_whisper_status"));
+  const refreshWhisper = async () => {
+    const status = await invoke<WhisperStatus>("local_whisper_status");
+    setWhisper(status);
+    setReadyModel(status?.model_ready ? status.model : "");
+  };
   useEffect(() => {
     refreshWhisper().catch((e) => setError(String(e)));
     invoke<CliInfo[]>("cli_status").then((list) => setClis(Object.fromEntries((list ?? []).map((c) => [c.id, c])))).catch(() => {});
@@ -99,7 +117,7 @@ const Dashboard = () => {
   };
   const cliLabel = (p: TYPE_PROVIDER) => {
     const info = clis[p.cli!];
-    return info ? (info.found ? `found${info.version ? ` · ${info.version}` : ""}` : "not installed") : "";
+    return info && !info.found ? "not installed" : "";
   };
   const item = (p: TYPE_PROVIDER, extra?: string, disabled?: boolean) => (
     <SelectItem key={p.id} value={p.id!} disabled={disabled} className="h-9 rounded-md px-2.5">
@@ -107,11 +125,12 @@ const Dashboard = () => {
         {extra && <span className="text-xs text-muted-foreground">{extra}</span>}</span>
     </SelectItem>
   );
-  const sttReady = app.selectedSttProvider.provider === "local-whisper" && !!whisper?.model_ready;
+  const modelReady = !!whisper && whisper.model === readyModel;
+  const whisperReady = !!whisper?.available && modelReady && busy !== "whisper";
 
   return (
-    <PageLayout title="Setup" description={`Connect an AI and speech. Keys stay in your ${keyStoreName()}.`}>
-      <Step n={1} done={check.state === "ok"} title="AI provider">
+    <PageLayout title="Setup" description="Connect an AI and speech.">
+      <Step title="AI provider" settingsLabel="AI provider settings" busy={check.state === "checking"} settings={<CustomAiProviders {...settings} />}>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm space-y-2">
             <span>Provider</span>
@@ -131,11 +150,10 @@ const Dashboard = () => {
           </label>
           <label className="text-sm space-y-2">
             <span>Model</span>
-            <Input aria-label="Model" list="model-suggestions" className="h-10" value={selected.variables.model || ""}
+            <Input aria-label="Model" list="model-suggestions" className="h-10" value={modelLabel(provider?.cli, selected.variables.model || "")}
               placeholder={isCli ? "Default from the CLI's config" : "Enter a model available to your account"}
-              onChange={(e) => update({ model: e.target.value })} />
-            <datalist id="model-suggestions">{(CLI_MODELS[provider?.cli ?? ""] ?? []).map((m) => <option key={m} value={m} />)}</datalist>
-            {isCli && <span className="block text-xs text-muted-foreground">Passed to the CLI's model flag</span>}
+              onChange={(e) => update({ model: modelFromInput(provider?.cli, selected.variables.model || "", e.target.value) })} />
+            <datalist id="model-suggestions">{(CLI_MODELS[provider?.cli ?? ""] ?? []).map((m) => <option key={m} value={modelLabel(provider?.cli, m)} />)}</datalist>
           </label>
         </div>
         {needsKey && (
@@ -153,15 +171,15 @@ const Dashboard = () => {
             })}>Save key</Button>
           </div>
         )}
-        <p key={check.state} role="status" aria-live="polite" className="nk-fade flex min-h-5 items-center gap-2 text-sm">
-          {check.state === "checking" && <><LoaderCircle className="size-4 animate-spin" />Checking connection…</>}
-          {check.state === "ok" && <><CheckCircle2 className="size-4" />Connected via {providerMeta(selected.provider).label} · checked automatically</>}
-          {check.state === "error" && <><CircleAlert className="size-4 text-destructive" /><span className="text-destructive">Couldn't connect: {check.message}</span>
-            <button className="underline underline-offset-4" onClick={() => setRetry((r) => r + 1)}>Try again</button></>}
-        </p>
-        <Advanced title="Advanced" hint="custom endpoints and providers"><CustomAiProviders {...settings} /></Advanced>
+        {check.state === "ok" && <Reveal>Connected via {providerMeta(selected.provider).label} · checked automatically</Reveal>}
+        {check.state === "error" && (
+          <p role="alert" className="nk-enter flex items-center gap-2 text-sm">
+            <CircleAlert className="size-4 shrink-0 text-destructive" /><span className="min-w-0 break-words text-destructive">Couldn't connect: {check.message}</span>
+            <button className="shrink-0 underline underline-offset-4" onClick={() => setRetry((r) => r + 1)}>Try again</button>
+          </p>
+        )}
       </Step>
-      <Step n={2} done={sttReady} title="Speech">
+      <Step title="Speech" settingsLabel="Speech settings" settings={<STTProviders {...settings} />}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm space-y-2">
             <span>Local Whisper model</span>
@@ -190,13 +208,14 @@ const Dashboard = () => {
             {busy === "whisper" ? "Setting up…" : whisper && !whisper.available ? "Set up & use local Whisper" : "Prepare & use local Whisper"}
           </Button>
         </div>
-        <p className="text-sm text-muted-foreground truncate" title={busy === "whisper" ? whisperStep : undefined}>
-          {busy === "whisper" ? whisperStep || "Starting…" : whisper ? `${whisper.available ? "Python ready" : "Python setup needed"} · ${whisper.model_ready ? "model downloaded" : "model not downloaded"}` : "Checking…"}
-        </p>
+        {whisperReady ? <Reveal>Python ready · model downloaded</Reveal> : (
+          <p className="text-sm text-muted-foreground truncate" title={busy === "whisper" ? whisperStep : undefined}>
+            {busy === "whisper" ? whisperStep || "Starting…" : whisper ? `${whisper.available ? "Python ready" : "Python setup needed"} · ${modelReady ? "model downloaded" : "model not downloaded"}` : "Checking…"}
+          </p>
+        )}
         {whisper && !whisper.available && busy !== "whisper" && (whisper.uv
           ? <p className="text-sm">Setup installs Python 3.11, Whisper and PyTorch for CPU once (about 1 GB on disk). Transcription stays on this device.</p>
           : <p className="text-sm">Install <button className="underline underline-offset-4" onClick={() => openUrl("https://docs.astral.sh/uv/")}>uv</button>, then reopen this page to set up local Whisper.</p>)}
-        <Advanced title="Advanced" hint="use a different speech-to-text provider"><STTProviders {...settings} /></Advanced>
       </Step>
       {(error || notice) && (
         <div key={error || notice} role={error ? "alert" : "status"} className={`nk-enter sticky bottom-4 rounded-lg border p-4 text-sm bg-background ${error ? "text-destructive border-destructive/40" : ""}`}>{error || notice}</div>
