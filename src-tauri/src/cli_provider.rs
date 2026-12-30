@@ -67,6 +67,22 @@ pub async fn cli_status() -> Vec<CliInfo> {
     out
 }
 
+fn split_image(image: &str) -> (&str, &str) { // data url or bare base64 (screenshots, always png) -> (mime, base64)
+    image.strip_prefix("data:").and_then(|r| r.split_once(";base64,")).unwrap_or(("image/png", image))
+}
+
+fn image_ext(mime: &str) -> &str { match mime { "image/jpeg" | "image/jpg" => "jpg", "image/gif" => "gif", "image/webp" => "webp", _ => "png" } }
+
+fn opencode_config() -> Value { // OpenCode 2 config, read from the run's own directory
+    let deny = json!([{"action": "*", "resource": "*", "effect": "deny"}]);
+    json!({
+        "$schema": "https://opencode.ai/config.json",
+        "policies": [{"action": "tool.use", "resource": "*", "effect": "deny"}],
+        "permissions": deny,
+        "agents": {"nurikabe": {"mode": "primary", "description": "Answers without tools", "permissions": deny}}
+    })
+}
+
 fn build(req: &CliRequest, bin: &Path, dir: &Path, images: &[PathBuf]) -> Result<(Command, Option<String>), String> {
     let mut c = Command::new(bin);
     let model = req.model.as_deref().map(str::trim).filter(|m| !m.is_empty());
@@ -78,7 +94,7 @@ fn build(req: &CliRequest, bin: &Path, dir: &Path, images: &[PathBuf]) -> Result
             if let Some(m) = model { c.args(["--model", m]); }
             if let Some(s) = system { c.args(["--system-prompt", s]); }
             let mut content = vec![json!({"type": "text", "text": req.prompt})];
-            for b64 in &req.images { content.push(json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}})); }
+            for image in &req.images { let (mime, b64) = split_image(image); content.push(json!({"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}})); }
             Some(json!({"type": "user", "message": {"role": "user", "content": content}}).to_string() + "\n")
         }
         "codex" => { // read-only sandbox in an empty dir
@@ -95,8 +111,9 @@ fn build(req: &CliRequest, bin: &Path, dir: &Path, images: &[PathBuf]) -> Result
             c.arg("-p").arg(with_system() + &refs);
             None
         }
-        "opencode" => {
-            c.args(["run", "--format", "json"]);
+        "opencode" => { // no tools: the policy is a hard deny that user config cannot loosen, the agent also stops them being offered
+            std::fs::write(dir.join("opencode.json"), opencode_config().to_string()).map_err(|e| e.to_string())?;
+            c.args(["run", "--format", "json", "--agent", "nurikabe"]);
             if let Some(m) = model { c.args(["-m", m]); }
             for i in images { c.arg("-f").arg(i); }
             c.arg(with_system());
@@ -143,10 +160,11 @@ pub async fn cli_complete(state: State<'_, CliState>, request: CliRequest, on_ev
     let bin = resolve(&request.cli).ok_or_else(|| format!("{} CLI not found on PATH", request.cli))?;
     let dir = tempfile::Builder::new().prefix("nurikabe-cli-").tempdir().map_err(|e| e.to_string())?; // empty cwd, removed on drop
     let mut images = Vec::new();
-    for (i, b64) in request.images.iter().enumerate() {
+    for (i, image) in request.images.iter().enumerate() {
         use base64::Engine;
+        let (mime, b64) = split_image(image);
         let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| format!("Invalid image: {e}"))?;
-        let p = dir.path().join(format!("image-{i}.png"));
+        let p = dir.path().join(format!("image-{i}.{}", image_ext(mime)));
         std::fs::write(&p, bytes).map_err(|e| e.to_string())?;
         images.push(p);
     }
@@ -200,6 +218,26 @@ pub fn cli_cancel(state: State<'_, CliState>, request_id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn accepts_data_urls_and_bare_base64() {
+        assert_eq!(split_image("data:image/jpeg;base64,/9j/"), ("image/jpeg", "/9j/"));
+        assert_eq!(split_image("iVBORw0K"), ("image/png", "iVBORw0K"));
+        assert_eq!((image_ext("image/jpeg"), image_ext("image/png")), ("jpg", "png"));
+        let req = CliRequest { request_id: "r".into(), cli: "claude".into(), model: None, system: None, prompt: "hi".into(), images: vec!["data:image/jpeg;base64,/9j/".into()] };
+        let (_, input) = build(&req, Path::new("claude"), Path::new("."), &[]).unwrap();
+        let v: Value = serde_json::from_str(&input.unwrap()).unwrap();
+        assert_eq!(v.pointer("/message/content/1/source").unwrap(), &json!({"type": "base64", "media_type": "image/jpeg", "data": "/9j/"}));
+    }
+    #[test]
+    fn opencode_runs_without_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let req = CliRequest { request_id: "r".into(), cli: "opencode".into(), model: None, system: None, prompt: "hi".into(), images: vec![] };
+        let (cmd, _) = build(&req, Path::new("opencode"), dir.path(), &[]).unwrap();
+        let args: Vec<_> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(args.windows(2).any(|w| w == ["--agent", "nurikabe"]));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("opencode.json")).unwrap()).unwrap();
+        for rule in ["/policies/0", "/permissions/0", "/agents/nurikabe/permissions/0"] { assert_eq!(v.pointer(rule).and_then(|r| r["effect"].as_str()), Some("deny"), "{rule}"); }
+    }
     #[test]
     fn parses_each_cli() {
         let t = |cli, s: &str| match parse(cli, &serde_json::from_str(s).unwrap()) { Some(CliEvent::Text { text }) => text, _ => String::new() };

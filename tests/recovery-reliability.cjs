@@ -194,7 +194,7 @@ const prompts = [
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(15000);
-    const input = () => page.getByPlaceholder("Ask me anything or @...");
+    const input = () => page.getByPlaceholder(/Ask (me anything or @|a follow-up)/);
     await page.goto("http://127.0.0.1:1420/");
     await input().fill("@Code");
     await page
@@ -275,10 +275,9 @@ const prompts = [
     mode = "stall";
     await input().fill("Wait then retry");
     await input().press("Enter");
-    await page
-      .getByText(/Request timed out/)
-      .first()
-      .waitFor();
+    await page.getByText("Connection lost. Retrying…").waitFor();
+    await page.getByText(/Request timed out/).first().waitFor({ timeout: 30000 }); // after two automatic retries
+    assert.equal(requests.filter((r) => JSON.stringify(r).includes("Wait then retry")).length, 3);
     assert.equal(await input().isDisabled(), false);
     assert.equal(await input().inputValue(), "Wait then retry");
     mode = "complete";
@@ -364,7 +363,7 @@ const prompts = [
     );
     assert.deepEqual(errors, []);
     console.log(
-      "Recovery and response integration passed: @ metadata, attachment restart recovery, incomplete answer visibility, manual retry, request timeout, bounded context, full stored history, and per-chat isolation.",
+      "Recovery and response integration passed: @ metadata, attachment restart recovery, incomplete answer visibility, manual retry, automatic retry after timeouts, bounded context, full stored history, and per-chat isolation.",
     );
   } finally {
     await browser.close();

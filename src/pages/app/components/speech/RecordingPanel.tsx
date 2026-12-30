@@ -80,17 +80,15 @@ export const RecordingPanel = ({
                 )}
               </div>
 
-              <p className="text-xs text-muted-foreground" role="status">
+              {(hasDraft || isRecording) && <p className="text-xs text-muted-foreground" role="status">
                 {hasDraft
                   ? draftReason === "recovered"
                     ? "Recovered recording. Review context, then send or discard; nothing has been sent."
                     : draftReason === "limit"
                       ? "Recording limit reached. Nothing has been sent; send or discard this recording."
                       : "Recording ready. Send when you want an answer."
-                  : isRecording
-                    ? "Recording the whole question. Waiting for you to send."
-                    : "Record first, then send the whole question once."}
-              </p>
+                  : "Recording the whole question. Waiting for you to send."}
+              </p>}
               {/* Progress bar when recording */}
               {isRecording && (
                 <div className="space-y-1">

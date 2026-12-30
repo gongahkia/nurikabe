@@ -197,7 +197,7 @@ const prompts = [
       }
       throw new Error("Timed out waiting for synthetic provider");
     };
-    const input = () => page.getByPlaceholder("Ask me anything or @...");
+    const input = () => page.getByPlaceholder(/Ask (me anything or @|a follow-up)/);
     const idle = async () =>
       page.waitForFunction(() => !document.querySelector("textarea").disabled);
     await page.goto("http://127.0.0.1:1420/");
@@ -238,7 +238,6 @@ const prompts = [
       id,
       "Retry retains the stable chat ID",
     );
-    await input().press("Meta+k");
     await input().fill("Third question");
     await input().press("Enter");
     await idle();

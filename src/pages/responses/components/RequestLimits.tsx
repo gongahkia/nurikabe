@@ -51,7 +51,7 @@ export function RequestLimits() {
     <section className="space-y-3 border-t pt-4">
       <h2 className="text-sm font-medium">Request limits</h2>
       <p className="text-xs text-muted-foreground">
-        Timeouts preserve your draft for manual retry. Context budgeting keeps
+        Dropped connections and timeouts retry twice before an answer starts; your draft is kept if they still fail. Context budgeting keeps
         pinned prompts and recent turns; older messages remain in saved history.
         Characters are an estimate, not a model-specific token limit. Images
         reserve additional space.

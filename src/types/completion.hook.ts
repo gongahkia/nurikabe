@@ -36,6 +36,8 @@ export interface UseCompletionReturn {
   // Loading and error states
   /** Whether a completion request is currently in progress */
   isLoading: boolean;
+  /** A dropped or timed-out request is being sent again */
+  isRetrying: boolean;
   /** Current error message, null if no error */
   error: string | null;
 

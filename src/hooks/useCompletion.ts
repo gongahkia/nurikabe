@@ -8,6 +8,7 @@ import { MAX_FILES } from "@/config";
 import { useApp } from "@/contexts";
 import {
   fetchAIResponse,
+  withAutoRetry,
   saveConversation,
   getConversationById,
   generateConversationTitle,
@@ -52,6 +53,7 @@ interface CompletionState {
   input: string;
   response: string;
   isLoading: boolean;
+  isRetrying?: boolean;
   error: string | null;
   attachedFiles: AttachedFile[];
   currentConversationId: string | null;
@@ -213,6 +215,7 @@ export const useCompletion = () => {
         ...prev,
         input,
         isLoading: true,
+        isRetrying: false,
         error: null,
         response: "",
       }));
@@ -238,7 +241,7 @@ export const useCompletion = () => {
         if (fullResponse)
           setState((prev) => ({ ...prev, response: fullResponse }));
         else {
-          for await (const chunk of fetchAIResponse({
+          for await (const chunk of withAutoRetry(() => fetchAIResponse({
             onContextUpdate: setContextNotice,
             provider,
             selectedProvider: selectedAIProvider,
@@ -250,7 +253,7 @@ export const useCompletion = () => {
               .filter((f) => f.type.startsWith("image/"))
               .map((f) => `data:${f.type};base64,${f.base64}`),
             signal: controller.signal,
-          })) {
+          }), { signal: controller.signal, onRetry: () => setState((prev) => ({ ...prev, isRetrying: true })) })) {
             if (!current()) return;
             fullResponse += chunk;
             setState((prev) => ({ ...prev, response: fullResponse }));
@@ -673,6 +676,7 @@ export const useCompletion = () => {
               input: prompt,
               pinnedPrompt: "",
               isLoading: true,
+              isRetrying: false,
               error: null,
               response: "",
             }));
@@ -684,7 +688,7 @@ export const useCompletion = () => {
               pinnedPrompt: undefined,
               conversationId: state.currentConversationId,
             });
-            for await (const chunk of fetchAIResponse({
+            for await (const chunk of withAutoRetry(() => fetchAIResponse({
               onContextUpdate: setContextNotice,
               provider: useHostedAPI ? undefined : provider,
               selectedProvider: selectedAIProvider,
@@ -692,7 +696,7 @@ export const useCompletion = () => {
               userMessage: prompt,
               imagesBase64: [base64],
               signal,
-            })) {
+            }), { signal, onRetry: () => setState((prev) => ({ ...prev, isRetrying: true })) })) {
               // Only update if this is still the current request
               if (currentRequestIdRef.current !== requestId || signal.aborted) {
                 return; // Request was superseded or cancelled
@@ -1087,6 +1091,7 @@ export const useCompletion = () => {
     response: state.response,
     setResponse,
     isLoading: state.isLoading,
+    isRetrying: !!state.isRetrying,
     error: state.error,
     attachedFiles: state.attachedFiles,
     addFile,

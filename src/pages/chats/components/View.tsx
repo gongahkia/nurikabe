@@ -93,7 +93,6 @@ const View = () => {
       isMainTitle={false}
       allowBackButton={true}
       title={messages?.title || ""}
-      description={`${messages?.messages.length} messages in this conversation`}
       rightSlot={
         <div className="flex flex-row items-center gap-2">
           <Button
@@ -266,6 +265,9 @@ const View = () => {
           </div>
         )}
 
+        {completion.isLoading && completion.isRetrying && (
+          <p role="status" className="px-4 pt-3 text-xs text-muted-foreground">Connection lost. Retrying…</p>
+        )}
         <div className="relative flex items-start gap-2 p-4">
           {!localFeaturesEnabled && (
             <div className="select-none p-5 z-100 bg-primary/5 border border-primary/20 rounded-md absolute top-4 left-4 right-4">

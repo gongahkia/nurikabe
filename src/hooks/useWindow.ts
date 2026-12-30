@@ -2,32 +2,34 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect } from "react";
 
-// Helper function to check if any popover is open in the DOM
-const isAnyPopoverOpen = (): boolean => {
-  const popoverContents = document.querySelectorAll(
-    "[data-radix-popper-content-wrapper]"
-  );
-  return popoverContents.length > 0;
+const BAR_HEIGHT = 54, MAX_HEIGHT = 600;
+const POPPER = "[data-radix-popper-content-wrapper]";
+let lastHeight = 0; // shared, since the bar and system audio both size the same window
+
+const isAnyPopoverOpen = (): boolean => document.querySelector(POPPER) !== null;
+
+/** Answer and listening panels hug their content; anything else that opens gets the full height. */
+const openHeight = (): number => {
+  const panels = [...document.querySelectorAll<HTMLElement>("[data-fit-panel][data-state=open]")];
+  const onlyPanels = document.querySelectorAll(POPPER).length === panels.length;
+  if (panels.length === 0 || !onlyPanels || document.querySelector("[data-needs-room]")) return MAX_HEIGHT;
+  const bar = document.querySelector<HTMLElement>("[data-overlay-bar]")?.offsetHeight ?? 0; // a long status wraps and makes it taller
+  return Math.min(MAX_HEIGHT, Math.max(BAR_HEIGHT, bar) + 4 + Math.max(...panels.map((p) => p.offsetHeight))); // 4 is the popover's top margin
+};
+
+const setHeight = async (height: number) => {
+  lastHeight = height;
+  try {
+    await invoke("set_window_height", { window: getCurrentWebviewWindow(), height });
+  } catch (error) {
+    console.error("Failed to resize window:", error);
+  }
 };
 
 export const useWindowResize = () => {
   const resizeWindow = useCallback(async (expanded: boolean) => {
-    try {
-      const window = getCurrentWebviewWindow();
-
-      if (!expanded && isAnyPopoverOpen()) {
-        return;
-      }
-
-      const newHeight = expanded ? 600 : 54;
-
-      await invoke("set_window_height", {
-        window,
-        height: newHeight,
-      });
-    } catch (error) {
-      console.error("Failed to resize window:", error);
-    }
+    if (!expanded && isAnyPopoverOpen()) return;
+    await setHeight(expanded ? openHeight() : BAR_HEIGHT);
   }, []);
 
   // Setup drag handling and popover monitoring
@@ -55,10 +57,18 @@ export const useWindowResize = () => {
       }
     };
 
+    const fit = () => { // follow the open panel as its content changes
+      const height = openHeight();
+      if (isAnyPopoverOpen() && height !== lastHeight) void setHeight(height);
+    };
+    const sizes = new ResizeObserver(fit);
     const observer = new MutationObserver(() => {
       if (!isAnyPopoverOpen()) {
         resizeWindow(false);
+        return;
       }
+      document.querySelectorAll("[data-fit-panel]").forEach((panel) => sizes.observe(panel)); // observing twice is a no-op
+      fit();
     });
 
     // Observe the body for changes to detect popover open/close
@@ -76,6 +86,7 @@ export const useWindowResize = () => {
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("mouseup", handleMouseUp);
       observer.disconnect();
+      sizes.disconnect();
     };
   }, [resizeWindow]);
 

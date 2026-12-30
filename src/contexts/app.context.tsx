@@ -1,3 +1,4 @@
+import { isKeyRef, saveKeyRef, sttKeyId } from "@/lib/personal-keys";
 import {
   AI_PROVIDERS,
   CLI_PROVIDERS,
@@ -110,9 +111,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [selectedSttProvider, setSelectedSttProvider] = useState<{
     provider: string;
     variables: Record<string, string>;
-  }>({
-    provider: "local-whisper",
-    variables: {},
+  }>(() => { // start from the saved choice, or the save effect below would replace it with the default
+    try {
+      const saved = JSON.parse(safeLocalStorage.getItem(STORAGE_KEYS.SELECTED_STT_PROVIDER) || "null");
+      if (saved?.provider) return { provider: saved.provider, variables: saved.variables ?? {} };
+    } catch {
+      console.warn("Failed to parse the saved speech provider");
+    }
+    return { provider: "local-whisper", variables: {} };
   });
 
   const [screenshotConfiguration, setScreenshotConfiguration] =
@@ -401,6 +407,17 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       );
     }
   }, [selectedAIProvider]);
+
+  // Speech keys saved by older versions sat in localStorage as plain text: move them to the keyring
+  useEffect(() => {
+    const { provider, variables } = selectedSttProvider;
+    const key = variables?.api_key;
+    if (!provider || !key?.trim() || isKeyRef(key)) return;
+    saveKeyRef(sttKeyId(provider), key.trim())
+      .then((ref) => setSelectedSttProvider((prev) => prev.provider === provider && prev.variables.api_key === key
+        ? { ...prev, variables: { ...prev.variables, api_key: ref } } : prev))
+      .catch((e) => console.error("Could not move the speech API key to the system keyring:", e)); // still works, retried on next launch
+  }, [selectedSttProvider]);
 
   // Sync selected STT to localStorage
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { getItem } from "@/lib/personal-keys";
+import { resolveKeyRefs } from "@/lib/personal-keys";
 import {
   buildDynamicMessages,
   deepVariableReplacer,
@@ -80,18 +80,8 @@ export async function* fetchAIResponse(params: {
 
     const selectedProvider = {
       ...configuredProvider,
-      variables: { ...configuredProvider.variables },
+      variables: await deadline.wait(resolveKeyRefs(configuredProvider.variables)),
     };
-    for (const [key, value] of Object.entries(selectedProvider.variables)) {
-      if (value.startsWith("@keychain:")) {
-        const secret = await deadline.wait(getItem(value.slice(10)));
-        if (!secret)
-          throw new Error(
-            "The saved API key could not be read from the system keyring. Save it again in Setup.",
-          );
-        selectedProvider.variables[key] = secret;
-      }
-    }
 
     // Check if already aborted
     deadline.signal.throwIfAborted();

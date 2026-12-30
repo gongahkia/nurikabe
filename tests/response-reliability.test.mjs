@@ -19,6 +19,7 @@ const { readResponseStream, checkCompletionReason, completionStatus } =
 const { requestDeadline } = await moduleAt(
   "src/lib/functions/request-deadline.ts",
 );
+const { withAutoRetry } = await moduleAt("src/lib/functions/auto-retry.ts");
 const { budgetContext } = await moduleAt("src/lib/functions/context-budget.ts");
 const { editedPromptPrefix } = await moduleAt(
   "src/lib/functions/prompt-prefix.ts",
@@ -283,4 +284,33 @@ test("stale prompt metadata can never inject instructions absent from the chat t
   assert.ok(
     !JSON.stringify(result.history).includes("Unrelated stale instructions"),
   );
+});
+
+test("dropped connections retry twice before an answer starts", async () => {
+  let calls = 0, notices = 0;
+  const flaky = (failures, error = new TypeError("Failed to fetch"), partial = "") => async function* () {
+    calls++;
+    if (partial) yield partial;
+    if (calls <= failures) throw error;
+    yield "ok";
+  };
+  const run = (make, signal) => collect(withAutoRetry(make, { delays: [1, 1], signal, onRetry: () => notices++ }));
+  assert.equal(await run(flaky(2)), "ok");
+  assert.deepEqual([calls, notices], [3, 2]);
+  calls = 0;
+  await assert.rejects(run(flaky(9, "error sending request for url")), (e) => /error sending request/.test(String(e)));
+  assert.equal(calls, 3);
+  for (const error of [new Error("API request failed (401): connection refused"), new Error("claude exited: Not signed in")]) {
+    calls = 0;
+    await assert.rejects(run(flaky(9, error)));
+    assert.equal(calls, 1, "provider errors are not retried");
+  }
+  calls = 0;
+  await assert.rejects(run(flaky(9, new TypeError("Failed to fetch"), "partial")));
+  assert.equal(calls, 1, "a visible answer is never restarted");
+  calls = 0;
+  const controller = new AbortController();
+  const stopped = collect(withAutoRetry(flaky(9), { delays: [1000], signal: controller.signal, onRetry: () => setTimeout(() => controller.abort(), 1) }));
+  await assert.rejects(stopped, { name: "AbortError" });
+  assert.equal(calls, 1, "stopping cancels the pending retry");
 });

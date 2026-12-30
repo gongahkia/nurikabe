@@ -87,10 +87,6 @@ export const CreateEditDialog = ({
               onChange={(e) => setForm({ ...form, prompt: e.target.value })}
               disabled={isSaving}
             />
-            <p className="text-xs text-muted-foreground/70">
-              Tip: Be specific about tone, expertise level, and response
-              format
-            </p>
           </div>
         </div>
         <DialogFooter className="px-6 pb-6 shrink-0">

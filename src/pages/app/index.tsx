@@ -58,6 +58,8 @@ const App = () => {
                   isProcessing={systemAudio.isProcessing}
                   isAIProcessing={systemAudio.isAIProcessing}
                   capturing={listening}
+                  hearing={systemAudio.isHearing}
+                  retrying={systemAudio.isRetrying && !systemAudio.lastAIResponse}
                 />
               </div>
             </div>

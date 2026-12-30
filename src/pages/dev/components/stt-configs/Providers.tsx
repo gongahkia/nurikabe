@@ -3,6 +3,7 @@ import { UseSettingsReturn } from "@/types";
 import curl2Json, { ResultJSON } from "@bany/curl-to-json";
 import { KeyIcon, TrashIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { keyStoreName, removeKeyRef, saveKeyRef, sttKeyId } from "@/lib/personal-keys";
 
 export const Providers = ({
   allSttProviders,
@@ -12,8 +13,13 @@ export const Providers = ({
 }: UseSettingsReturn) => {
   const [localSelectedProvider, setLocalSelectedProvider] =
     useState<ResultJSON | null>(null);
+  const [draft, setDraft] = useState(""); // never leaves this field except into the keyring
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    setDraft("");
+    setError("");
     if (selectedSttProvider?.provider) {
       const provider = allSttProviders?.find(
         (p) => p?.id === selectedSttProvider?.provider
@@ -35,9 +41,28 @@ export const Providers = ({
     return selectedSttProvider?.variables?.[apiKeyVar.key] || "";
   };
 
-  const isApiKeyEmpty = () => {
-    return !getApiKeyValue().trim();
+  const setApiKey = (value: string) =>
+    onSetSelectedSttProvider({ ...selectedSttProvider, variables: { ...selectedSttProvider.variables, api_key: value } });
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   };
+  const saveKey = () => run(async () => {
+    setApiKey(await saveKeyRef(sttKeyId(selectedSttProvider.provider), draft.trim()));
+    setDraft("");
+  });
+  const removeKey = () => run(async () => {
+    await removeKeyRef(getApiKeyValue());
+    setApiKey("");
+  });
+  const hasKey = !!getApiKeyValue().trim();
 
   return (
     <div className="space-y-3">
@@ -67,7 +92,7 @@ export const Providers = ({
           }}
         />
       </div>
-      {localSelectedProvider?.url ? (
+      {localSelectedProvider?.url && selectedSttProvider?.provider !== "local-whisper" ? (
         <Header
           title={`Method: ${
             localSelectedProvider?.method || "Invalid"
@@ -85,89 +110,33 @@ export const Providers = ({
               )?.isCustom
                 ? "Custom Provider"
                 : selectedSttProvider?.provider
-            } API key to authenticate and access STT models. Your key is stored locally and never shared.`}
+            } API key. It is kept in your ${keyStoreName()} and sent only to this provider.`}
           />
 
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <Input
-                type="password"
-                placeholder="**********"
-                value={getApiKeyValue()}
-                onChange={(value) => {
-                  const apiKeyVar = findKeyAndValue("api_key");
-                  if (!apiKeyVar || !selectedSttProvider) return;
-
-                  onSetSelectedSttProvider({
-                    ...selectedSttProvider,
-                    variables: {
-                      ...selectedSttProvider.variables,
-                      [apiKeyVar.key]:
-                        typeof value === "string" ? value : value.target.value,
-                    },
-                  });
-                }}
-                onKeyDown={(e) => {
-                  const apiKeyVar = findKeyAndValue("api_key");
-                  if (!apiKeyVar || !selectedSttProvider) return;
-
-                  onSetSelectedSttProvider({
-                    ...selectedSttProvider,
-                    variables: {
-                      ...selectedSttProvider.variables,
-                      [apiKeyVar.key]: (e.target as HTMLInputElement).value,
-                    },
-                  });
-                }}
-                disabled={false}
-                className="flex-1 h-11 border-1 border-input/50 focus:border-primary/50 transition-colors"
-              />
-              {isApiKeyEmpty() ? (
-                <Button
-                  onClick={() => {
-                    const apiKeyVar = findKeyAndValue("api_key");
-                    if (!apiKeyVar || !selectedSttProvider || isApiKeyEmpty())
-                      return;
-
-                    onSetSelectedSttProvider({
-                      ...selectedSttProvider,
-                      variables: {
-                        ...selectedSttProvider.variables,
-                        [apiKeyVar.key]: getApiKeyValue(),
-                      },
-                    });
-                  }}
-                  disabled={isApiKeyEmpty()}
-                  size="icon"
-                  className="shrink-0 h-11 w-11"
-                  title="Submit API Key"
-                >
-                  <KeyIcon className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button
-                  onClick={() => {
-                    const apiKeyVar = findKeyAndValue("api_key");
-                    if (!apiKeyVar || !selectedSttProvider) return;
-
-                    onSetSelectedSttProvider({
-                      ...selectedSttProvider,
-                      variables: {
-                        ...selectedSttProvider.variables,
-                        [apiKeyVar.key]: "",
-                      },
-                    });
-                  }}
-                  size="icon"
-                  variant="destructive"
-                  className="shrink-0 h-11 w-11"
-                  title="Remove API Key"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                </Button>
-              )}
-            </div>
+          <div className="flex gap-2">
+            <Input
+              type="password"
+              aria-label="Speech API key"
+              autoComplete="off"
+              placeholder={hasKey ? `Saved in ${keyStoreName()}` : "Paste your API key"}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && draft.trim() && !busy) void saveKey();
+              }}
+              className="flex-1 h-11 border-1 border-input/50 focus:border-primary/50 transition-colors"
+            />
+            {hasKey && !draft.trim() ? (
+              <Button onClick={removeKey} disabled={busy} size="icon" variant="destructive" className="shrink-0 h-11 w-11" title="Remove API Key">
+                <TrashIcon className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button onClick={saveKey} disabled={busy || !draft.trim()} size="icon" className="shrink-0 h-11 w-11" title="Save API Key">
+                <KeyIcon className="h-4 w-4" />
+              </Button>
+            )}
           </div>
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         </div>
       ) : null}
 
