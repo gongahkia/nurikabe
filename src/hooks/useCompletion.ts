@@ -863,12 +863,12 @@ export const useCompletion = () => {
     isPromptPickerOpen,
   ]);
 
-  // Auto scroll to bottom when response updates
+  // Auto scroll to bottom when a question is sent, its response updates, or it fails
   useEffect(() => {
     const responseSettings = getResponseSettings();
     if (
       !keepEngaged &&
-      state.response &&
+      (state.response || state.isLoading || state.error) &&
       scrollAreaRef.current &&
       responseSettings.autoScroll
     ) {
@@ -882,7 +882,7 @@ export const useCompletion = () => {
         });
       }
     }
-  }, [state.response, keepEngaged]);
+  }, [state.response, state.isLoading, state.error, keepEngaged]);
 
   // Keyboard arrow key support for scrolling
   useEffect(() => {

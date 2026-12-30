@@ -8,9 +8,9 @@ let lastHeight = 0; // shared, since the bar and system audio both size the same
 
 const isAnyPopoverOpen = (): boolean => document.querySelector(POPPER) !== null;
 
-/** Answer and listening panels hug their content; anything else that opens gets the full height. */
+/** Answer and listening panels hug their content, also while they fade out; anything else that opens gets the full height. */
 const openHeight = (): number => {
-  const panels = [...document.querySelectorAll<HTMLElement>("[data-fit-panel][data-state=open]")];
+  const panels = [...document.querySelectorAll<HTMLElement>("[data-fit-panel]")];
   const onlyPanels = document.querySelectorAll(POPPER).length === panels.length;
   if (panels.length === 0 || !onlyPanels || document.querySelector("[data-needs-room]")) return MAX_HEIGHT;
   const bar = document.querySelector<HTMLElement>("[data-overlay-bar]")?.offsetHeight ?? 0; // a long status wraps and makes it taller

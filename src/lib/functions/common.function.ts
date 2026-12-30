@@ -67,6 +67,10 @@ export function extractVariables(
   }));
 }
 
+/** Whether a provider's request has a slot for this variable; custom ones may have the value written in. */
+export const usesVariable = (provider: { curl: string }, name: "MODEL" | "API_KEY") =>
+  provider.curl.includes(`{{${name}}}`);
+
 /**
  * Recursively processes a user message template to replace placeholders for text and images.
  * @param template The user message template object.
