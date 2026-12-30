@@ -11,7 +11,7 @@ import {
 import { PageLayout } from "@/layouts";
 import { useApp } from "@/contexts";
 import { useSettings } from "@/hooks";
-import { fetchAIResponse, safeLocalStorage } from "@/lib";
+import { fetchAIResponse, safeLocalStorage, usesVariable } from "@/lib";
 import { providerMeta } from "@/config/provider-meta";
 import { CustomProviders as CustomAiProviders } from "@/pages/dev/components/ai-configs/CustomProvider";
 import { STTProviders } from "@/pages/dev/components";
@@ -75,7 +75,8 @@ const Dashboard = () => {
   const selected = app.selectedAIProvider;
   const provider = app.allAiProviders.find((p) => p.id === selected.provider);
   const isCli = !!provider?.cli;
-  const needsKey = !!provider && !isCli && selected.provider !== "ollama";
+  const needsKey = !!provider && !isCli && selected.provider !== "ollama" && usesVariable(provider, "API_KEY");
+  const needsModel = !!provider && !isCli && usesVariable(provider, "MODEL");
   const update = (variables: Record<string, string>) =>
     app.onSetSelectedAIProvider({ provider: selected.provider, variables: { ...selected.variables, ...variables } });
   const refreshWhisper = async () => {
@@ -95,7 +96,7 @@ const Dashboard = () => {
 
   const sig = JSON.stringify([selected.provider, selected.variables.model ?? "", selected.variables.api_key ?? ""]);
   useEffect(() => { // connection is checked automatically whenever provider, model or key change
-    if (!provider || (!isCli && !selected.variables.model?.trim()) || (needsKey && !selected.variables.api_key)) { setCheck({ state: "idle" }); return; }
+    if (!provider || (needsModel && !selected.variables.model?.trim()) || (needsKey && !selected.variables.api_key)) { setCheck({ state: "idle" }); return; }
     if (retry === 0 && safeLocalStorage.getItem(CHECK_KEY) === sig) { setCheck({ state: "ok" }); return; }
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
